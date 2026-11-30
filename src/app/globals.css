@@ -4142,6 +4142,21 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
 .integration-card__section { display: grid; gap: 14px; padding-top: 18px; border-top: 1px solid var(--border); }
 .integration-card__section h3 { margin: 0; font-size: 1rem; }
 .integration-card__section .section-title { margin-bottom: 0; }
+/* Integrations page: a row of buttons, 10px apart (the same as the portal cards' rows); wraps when the card is narrow. */
+.button-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* Facebook card only: the same rounded corners and text weight as the Google Ads, Webhook and portal cards' buttons. */
+.integration-card--facebook .button { border-radius: 10px; font-weight: 600; }
+/* Facebook's Page picker (after sign-in): one box per Page, like the Google Ads account list. */
+.selection-list { display: grid; gap: 8px; }
+.selection-list__item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.selection-list__item:has(input:disabled) { cursor: not-allowed; }
+.selection-list__item > span { display: grid; gap: 2px; min-width: 0; }
+.selection-list__item small { color: var(--text-muted); }
+.selection-list__item > svg { flex: none; margin-left: auto; }
+/* Facebook declined-permissions warning: Grant permissions on its own line under the text. */
+.facebook-notice-action { display: block; margin-top: 10px; }
+/* Google Ads card: the Privacy Policy link looks like a link (it had the plain text colour and no underline). */
+.integration-card--google .field-help a { color: var(--primary-strong); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 
 /* Portal cards (99acres) on the Integrations page: the failed requests list, each with its time and reason. */
 .portal-log-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }

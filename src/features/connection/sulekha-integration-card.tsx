@@ -107,7 +107,7 @@ export function SulekhaIntegrationCard() {
           {confirmReplace ? <span className="field-help">Your old URL keeps working for {SULEKHA_PREVIOUS_URL_DAYS} days. Send the new URL to your {LABEL} account manager before then, or {LABEL} will stop delivering leads.</span> : null}
           <div className={`button-group ${styles.actionRow}`}>
             {confirmReplace ? <>
-              <button className="button button--danger" type="button" disabled={busy === "replace"} onClick={() => void run("replace", async () => { await createSulekhaIntegration(); await reload(); setConfirmReplace(false); setShowUrl(false); setMessage({ tone: "success", text: `New URL created. Send it to your ${LABEL} account manager.` }); })}>{busy === "replace" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <RefreshCw aria-hidden="true" size={18} />}Regenerate URL</button>
+              <button className={`button button--danger ${styles.regenerateConfirmButton}`} type="button" disabled={busy === "replace"} onClick={() => void run("replace", async () => { await createSulekhaIntegration(); await reload(); setConfirmReplace(false); setShowUrl(false); setMessage({ tone: "success", text: `New URL created. Send it to your ${LABEL} account manager.` }); })}>{busy === "replace" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <RefreshCw aria-hidden="true" size={18} />}Regenerate URL</button>
               <button className="button button--secondary" type="button" onClick={() => setConfirmReplace(false)}><X aria-hidden="true" size={18} />Cancel</button>
             </> : <button className={`button ${styles.regenerateButton}`} type="button" onClick={() => setConfirmReplace(true)}><RefreshCw aria-hidden="true" size={18} />Regenerate URL</button>}
             {paused
@@ -121,7 +121,7 @@ export function SulekhaIntegrationCard() {
           <div className={`button-group ${styles.actionRow}`}><button className={`button ${styles.generateNewButton}`} type="button" disabled={busy === "create"} onClick={() => void run("create", async () => { await createSulekhaIntegration(); await reload(); setMessage({ tone: "success", text: `New URL created. Send it to your ${LABEL} account manager.` }); })}>{busy === "create" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <KeyRound aria-hidden="true" size={18} />}Generate new webhook URL</button></div>
         </> : <>
           <p className="field-help">Create the secret URL {LABEL} will send your leads to.</p>
-          <div className="button-group"><button className="button" type="button" disabled={busy === "create"} onClick={() => void run("create", async () => { await createSulekhaIntegration(); await reload(); })}>{busy === "create" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <KeyRound aria-hidden="true" size={18} />}Generate webhook URL</button></div>
+          <div className={`button-group ${styles.actionRow}`}><button className={`button ${styles.generateNewButton}`} type="button" disabled={busy === "create"} onClick={() => void run("create", async () => { await createSulekhaIntegration(); await reload(); })}>{busy === "create" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <KeyRound aria-hidden="true" size={18} />}Generate webhook URL</button></div>
         </>}
       </div>
 
@@ -136,7 +136,7 @@ export function SulekhaIntegrationCard() {
             <strong className={styles.arrivalStatus}>Connected<Check aria-hidden="true" size={18} /></strong>
             <span className="field-help" title={formatDateTime(integration.lastLeadAt)}>Last lead received {sulekhaRelativeTime(integration.lastLeadAt)}</span>
           </div> : <div className="meta-list"><div className="meta-item"><span>Status</span><strong>Waiting for first lead</strong></div></div>}
-        {paused ? <p className="field-help">Click Resume to start receiving {LABEL} leads again.</p> : <p className="field-help">The status turns Connected when {LABEL} sends the first lead.</p>}
+        {paused ? <p className="field-help">Click Resume to start receiving {LABEL} leads again.</p> : integration?.lastLeadAt ? null : <p className="field-help">The status turns Connected when {LABEL} sends the first lead.</p>}
         {integration ? <div className="button-group">
           <button className="button button--secondary" type="button" disabled={busy === "refresh"} onClick={() => void run("refresh", reload)}>{busy === "refresh" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <RefreshCw aria-hidden="true" size={18} />}Refresh</button>
         </div> : null}
