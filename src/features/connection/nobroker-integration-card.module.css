@@ -89,5 +89,10 @@
 .actionRow .disconnectButton { background: #c62828; color: #fff; }
 .actionRow .disconnectButton:hover:not(:disabled) { background: #a11d1d; }
 
+/* Regenerate URL confirm (red). Dark mode only: the theme's --danger turns light pink there, too faint behind white
+   text, so it keeps the Disconnect red. Light mode is unchanged. */
+:global(:root[data-theme="dark"]) .actionRow .regenerateConfirmButton { background: #c62828; }
+:global(:root[data-theme="dark"]) .actionRow .regenerateConfirmButton:hover:not(:disabled) { background: #a11d1d; }
+
 .disconnectedLine { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--danger); font-weight: 800; }
 .disconnectedLine svg { flex: none; }

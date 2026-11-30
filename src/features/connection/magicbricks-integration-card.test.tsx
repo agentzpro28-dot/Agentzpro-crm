@@ -333,3 +333,33 @@ describe("magicbricksRelativeTime", () => {
     expect(magicbricksRelativeTime(new Date(now - ago).toISOString(), now)).toBe(text);
   });
 });
+
+describe("MagicbricksIntegrationCard button colours and setup line", () => {
+  it("gives the first-time Generate webhook URL the fixed blue, in a spaced button row", async () => {
+    vi.mocked(api.getMagicbricksOverview).mockResolvedValueOnce({ ...DISCONNECTED, hasIntegration: false, disconnected: false });
+    render(<MagicbricksIntegrationCard />);
+    const generate = await screen.findByRole("button", { name: "Generate webhook URL" });
+    // The theme blue is too faint behind white text in dark mode; this card's own class keeps one fixed blue.
+    expect(generate.className).toMatch(/^button \S*generateNewButton\S*$/);
+    expect(generate.parentElement?.className).toMatch(/^button-group \S*actionRow\S*$/);
+  });
+
+  it("gives the red Regenerate URL confirm its own dark-mode red", async () => {
+    render(<MagicbricksIntegrationCard />);
+    fireEvent.click(await screen.findByRole("button", { name: "Regenerate URL" }));
+    const confirm = screen.getAllByRole("button", { name: "Regenerate URL" }).find((button) => button.className.includes("button--danger"));
+    expect(confirm?.className).toMatch(/^button button--danger \S*regenerateConfirmButton\S*$/);
+    expect(confirm?.parentElement).toBe(screen.getByRole("button", { name: "Cancel" }).parentElement);
+  });
+
+  it("shows 'The status turns Connected' only until the card is Connected", async () => {
+    const { unmount } = render(<MagicbricksIntegrationCard />);
+    expect(await screen.findByText("Waiting for first lead", { selector: ".status-badge" })).toBeInTheDocument();
+    expect(screen.getByText(/The status turns Connected/)).toBeInTheDocument();
+    unmount();
+    vi.mocked(api.getMagicbricksOverview).mockResolvedValue(CONNECTED);
+    render(<MagicbricksIntegrationCard />);
+    expect(await screen.findByText("Connected", { selector: ".status-badge" })).toBeInTheDocument();
+    expect(screen.queryByText(/The status turns Connected/)).not.toBeInTheDocument();
+  });
+});
