@@ -295,6 +295,25 @@ describe("authenticated lead CSV route, OLX Home leads", () => {
   });
 });
 
+describe("authenticated lead CSV route, RoofandFloor leads", () => {
+  it("accepts the RoofandFloor source and writes the RoofandFloor lead id, RoofandFloor with no Page or Ad Name, whether or not a project was sent", async () => {
+    mocks.context.mockResolvedValue({ tenantId: "tenant-a", userId: "user-a" });
+    onePage({
+      timezone: "Asia/Kolkata", total: 2,
+      items: [
+        { leadgenId: "RF123456", leadName: "Test Customer", email: null, phone: "9876543210", facebookPage: "RoofandFloor", adName: "Green Valley Phase 2", adId: null, source: "roofandfloor", status: "New Lead", label: "Warm", leadDate: "2026-11-30T05:00:00Z", assigneeName: null },
+        { leadgenId: "", leadName: "RoofandFloor Lead", email: null, phone: "9123456789", facebookPage: "RoofandFloor", adName: "-", adId: null, source: "roofandfloor", status: "New Lead", label: "Warm", leadDate: "2026-11-30T05:00:00Z", assigneeName: null },
+      ],
+    });
+    const response = await POST(new Request("http://localhost/api/leads/export", { method: "POST", body: JSON.stringify({ quickFilter: "all", source: "roofandfloor" }), headers: { "content-type": "application/json" } }));
+    expect(response.status).toBe(200);
+    const date = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }).format(new Date("2026-11-30T05:00:00Z"));
+    const lines = (await response.text()).replace(/^\uFEFF/, "").split("\r\n");
+    expect(lines[1]).toBe(`RF123456,Test Customer,"${date}",New Lead,Warm,,9876543210,RoofandFloor,,,,`);
+    expect(lines[2]).toBe(`,RoofandFloor Lead,"${date}",New Lead,Warm,,9123456789,RoofandFloor,,,,`);
+  });
+});
+
 describe("large downloads", () => {
   const row = (index: number) => ({ leadgenId: `lg-${index}`, leadName: `Lead ${index}`, email: null, phone: null, facebookPage: "Page A", adName: "Ad A", adId: "ad-a", source: "facebook", status: "New Lead", label: "Warm", leadDate: "2026-11-11T05:00:00Z", assigneeName: null });
   const rows = (from: number, count: number) => Array.from({ length: count }, (_, offset) => row(from + offset));

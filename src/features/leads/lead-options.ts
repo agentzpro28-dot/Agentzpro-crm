@@ -106,12 +106,13 @@ export const TIMELINE_FILTER_TYPES: Record<Exclude<TimelineFilter, "all">, reado
 // sulekha = pushed by Sulekha (src/lib/sulekha/sulekha.ts; supabase/migrations/20261124120000_sulekha_leads.sql).
 // nobroker = pushed by NoBroker (src/lib/nobroker/nobroker.ts; supabase/migrations/20261126120000_nobroker_leads.sql).
 // olx_home = pushed by OLX Home (src/lib/olx-home/olx-home.ts; supabase/migrations/20261127120000_olx_home_leads.sql).
-export const LEAD_SOURCES = ["facebook", "telecaller", "google_ads", "custom_webhook", "99acres", "magicbricks", "housing", "sulekha", "nobroker", "olx_home"] as const;
+// roofandfloor = pushed by RoofandFloor to our own spec (src/lib/roofandfloor/roofandfloor.ts; supabase/migrations/20261130120000_roofandfloor_leads.sql).
+export const LEAD_SOURCES = ["facebook", "telecaller", "google_ads", "custom_webhook", "99acres", "magicbricks", "housing", "sulekha", "nobroker", "olx_home", "roofandfloor"] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
-export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = { facebook: "Facebook", telecaller: "Telecaller", google_ads: "Google Ads", custom_webhook: "Webhook", "99acres": "99acres", magicbricks: "MagicBricks", housing: "Housing.com", sulekha: "Sulekha", nobroker: "NoBroker", olx_home: "OLX Home" };
+export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = { facebook: "Facebook", telecaller: "Telecaller", google_ads: "Google Ads", custom_webhook: "Webhook", "99acres": "99acres", magicbricks: "MagicBricks", housing: "Housing.com", sulekha: "Sulekha", nobroker: "NoBroker", olx_home: "OLX Home", roofandfloor: "RoofandFloor" };
 
 /** Sources whose leads have no Facebook Page or ad, so the Page / Ad filters are greyed out and cleared on them. */
-export const SOURCES_WITHOUT_PAGE_AD: readonly LeadSource[] = ["google_ads", "custom_webhook", "99acres", "magicbricks", "housing", "sulekha", "nobroker", "olx_home"];
+export const SOURCES_WITHOUT_PAGE_AD: readonly LeadSource[] = ["google_ads", "custom_webhook", "99acres", "magicbricks", "housing", "sulekha", "nobroker", "olx_home", "roofandfloor"];
 
 // Where a call-in lead can say it came from: the ad platforms only. Telecaller is how it entered, not where the person
 // came from, and Webhook is a delivery channel, not an ad platform. Listed explicitly, so a new lead source never joins

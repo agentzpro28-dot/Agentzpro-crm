@@ -5,6 +5,7 @@ import type { HousingOverview } from "@/lib/housing/housing";
 import type { SulekhaOverview } from "@/lib/sulekha/sulekha";
 import type { NoBrokerOverview } from "@/lib/nobroker/nobroker";
 import type { OlxHomeOverview } from "@/lib/olx-home/olx-home";
+import type { RoofandFloorOverview } from "@/lib/roofandfloor/roofandfloor";
 
 type ApiErrorPayload = { error?: { message?: string; code?: string; details?: Record<string, unknown> } };
 
@@ -183,6 +184,15 @@ export async function createOlxHomeIntegration(): Promise<{ url: string }> { ret
 export async function setOlxHomePaused(paused: boolean): Promise<{ paused: boolean }> { return changeConnection("/api/integrations/olx-home", { method: "PATCH", body: JSON.stringify({ paused }) }); }
 /** Disconnects OLX Home: its current and old URL are refused at once; a new URL can be generated later. Owner only. */
 export async function disconnectOlxHome(): Promise<{ disconnected: true }> { return changeConnection("/api/integrations/olx-home", { method: "DELETE" }); }
+/** Whether this company created its RoofandFloor URL (canManage, hasIntegration); shared like the checks above. Never carries a URL. */
+export async function getRoofandFloorStatus(): Promise<RoofandFloorOverview> { return sharedConnectionCheck<RoofandFloorOverview>("/api/integrations/roofandfloor", false); }
+/** The Integrations card's RoofandFloor view: always read fresh, with the owner's URL and API key, the old URL's handover and the last 10 failed requests. */
+export async function getRoofandFloorOverview(): Promise<RoofandFloorOverview> { return request<RoofandFloorOverview>("/api/integrations/roofandfloor?details=1"); }
+export async function createRoofandFloorIntegration(): Promise<{ url: string }> { return changeConnection("/api/integrations/roofandfloor", { method: "POST", body: "{}" }); }
+/** Pauses RoofandFloor leads (every request is refused until Resume) or resumes them. Owner only. */
+export async function setRoofandFloorPaused(paused: boolean): Promise<{ paused: boolean }> { return changeConnection("/api/integrations/roofandfloor", { method: "PATCH", body: JSON.stringify({ paused }) }); }
+/** Disconnects RoofandFloor: its current and old URL are refused at once; a new URL can be generated later. Owner only. */
+export async function disconnectRoofandFloor(): Promise<{ disconnected: true }> { return changeConnection("/api/integrations/roofandfloor", { method: "DELETE" }); }
 
 /** Which real-estate portals (99acres, ...) this company has set up; shared like the checks above. Never carries a URL. */
 export async function getPortalIntegrationStatuses(): Promise<{ portals: PortalIntegrationStatus[] }> { return sharedConnectionCheck<{ portals: PortalIntegrationStatus[] }>("/api/integrations/portals", false); }
