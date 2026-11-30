@@ -142,6 +142,34 @@ describe("ConnectionPageClient Facebook SDK readiness", () => {
       await clickConnect();
       await waitFor(() => expect(startMetaConnection).toHaveBeenCalledWith("short-lived-token"));
     });
+
+    it("puts Grant permissions on its own line under the declined-permissions text", async () => {
+      const { ApiError } = await import("@/services/crm-api-client");
+      vi.mocked(startMetaConnection).mockRejectedValueOnce(new ApiError("Some Facebook permissions were declined.", "META_PERMISSION_DENIED", { missingPermissions: ["leads_retrieval"] }));
+      stubLogin({ status: "connected", authResponse: { accessToken: "short-lived-token", expiresIn: 3600, userID: "user-1", signedRequest: "signed" } });
+      await clickConnect();
+      const grant = await screen.findByRole("button", { name: "Grant permissions" });
+      expect(grant.parentElement).toHaveClass("facebook-notice-action");
+      expect(screen.getByText(/Missing: leads_retrieval\./)).toBeInTheDocument();
+    });
+
+    it("lists each Page in its own box, with Connect selected Pages and Cancel in one spaced row", async () => {
+      vi.mocked(startMetaConnection).mockResolvedValueOnce({ connectionId: "connection-1", pages: [
+        { facebookPageId: "page-1", facebookPageName: "Testing Page", assignedTasks: ["ADVERTISE", "MANAGE"], pageIdLastFour: "7223", missingTasks: [] },
+        { facebookPageId: "page-2", facebookPageName: "Second Page", assignedTasks: ["ADVERTISE"], pageIdLastFour: "4410", missingTasks: ["MANAGE"] },
+      ] });
+      stubLogin({ status: "connected", authResponse: { accessToken: "short-lived-token", expiresIn: 3600, userID: "user-1", signedRequest: "signed" } });
+      await clickConnect();
+      const first = (await screen.findByText("Testing Page")).closest("label");
+      const second = screen.getByText("Second Page").closest("label");
+      expect(first).toHaveClass("selection-list__item");
+      expect(second).toHaveClass("selection-list__item");
+      expect(first).not.toBe(second);
+      expect(first?.parentElement).toHaveClass("selection-list");
+      const connect = screen.getByRole("button", { name: "Connect selected Pages" });
+      expect(connect.parentElement).toHaveClass("button-group");
+      expect(screen.getByRole("button", { name: "Cancel" }).parentElement).toBe(connect.parentElement);
+    });
   });
 
   it("explains the missing public Meta configuration instead of loading the SDK", async () => {

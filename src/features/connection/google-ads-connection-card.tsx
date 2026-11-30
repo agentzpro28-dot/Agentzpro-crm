@@ -91,7 +91,8 @@ export function GoogleAdsConnectionCard() {
     {isLoading ? <LoadingState label="Loading Google Ads details" /> : null}
     {overview && !canManage ? <Notice tone="info" title="Only the company owner can set up Google Ads." /> : null}
     {overview && canManage ? <>
-      <p className="field-help"><strong>Complete steps 1 and 2 to start receiving leads to your account.</strong></p>
+      {/* Only until leads arrive: the same condition that turns the badge to Receiving leads. */}
+      {overview.hasWebhook ? null : <p className="field-help"><strong>Complete steps 1 and 2 to start receiving leads to your account.</strong></p>}
       <div className="google-ads-step">
         <h3><span className="google-step-number" aria-hidden="true">1</span>Campaign names</h3>
         <p className="field-help">Sign in with Google so each lead shows the campaign it came from. AgentzPro CRM only reads your campaign and ad group names; it never changes your campaigns, budgets or billing. <Link href="/privacy-policy">Privacy Policy</Link></p>
@@ -112,11 +113,11 @@ export function GoogleAdsConnectionCard() {
               <button className="button button--secondary" type="button" onClick={() => setAccountOptions(null)}><X aria-hidden="true" size={18} />Cancel</button>
             </div>
           </div> : null}
+          {confirmDisconnect ? <span className="field-help">This removes only the Google sign-in. Leads keep arriving; new leads will not get campaign names until you sign in again. To stop leads, use Stop receiving Google Ads leads in step 2.</span> : null}
           <div className="button-group">
             {!accountOptions ? <button className="button button--secondary" type="button" disabled={busy === "accounts"} onClick={() => void run("accounts", async () => { const { accounts } = await getGoogleAdsAccountOptions(); setAccountOptions(accounts); setSelected(accounts.filter((account) => account.selected).map((account) => account.customerId)); })}>{busy === "accounts" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <Check aria-hidden="true" size={18} />}Choose accounts</button> : null}
             {overview.needsReconnect ? <GoogleSignInButton /> : null}
             {confirmDisconnect ? <>
-              <span className="field-help">This removes only the Google sign-in. Leads keep arriving; new leads will not get campaign names until you sign in again. To stop leads, use Stop receiving Google Ads leads in step 2.</span>
               <button className="button button--danger google-button-red" type="button" disabled={busy === "disconnect"} onClick={() => void run("disconnect", async () => { await disconnectGoogleAds(); setConfirmDisconnect(false); setAccountOptions(null); await reload(); setMessage({ tone: "success", text: "Google sign-in removed. Leads keep arriving." }); })}>{busy === "disconnect" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <Unplug aria-hidden="true" size={18} />}Disconnect Google</button>
               <button className="button button--secondary" type="button" onClick={() => setConfirmDisconnect(false)}><X aria-hidden="true" size={18} />Cancel</button>
             </> : <button className="button button--danger google-button-red" type="button" onClick={() => setConfirmDisconnect(true)}><Unplug aria-hidden="true" size={18} />Disconnect Google</button>}
@@ -146,9 +147,9 @@ export function GoogleAdsConnectionCard() {
             <div className={`meta-item${webhook.lastTestAt ? " google-status--ok" : ""}`}><span>Test lead</span><strong>{webhook.lastTestAt ? `Received ✓ ${formatDateTime(webhook.lastTestAt)}` : "Not received yet"}</strong></div>
             <div className="meta-item"><span>Last lead</span><strong>None yet</strong></div>
           </div>}
+          {confirmRotate ? <span className="field-help">The old key stops working at once. Any lead a form sends before you paste the new key into it is lost; Google does not resend it.</span> : null}
           <div className="button-group">
             {confirmRotate ? <>
-              <span className="field-help">The old key stops working at once. Any lead a form sends before you paste the new key into it is lost; Google does not resend it.</span>
               <button className="button button--danger google-button-red" type="button" disabled={busy === "webhook"} onClick={() => void run("webhook", async () => { await createGoogleAdsWebhook(); await reload(); setConfirmRotate(false); setMessage({ tone: "success", text: "New key created. Paste it into your Google Ads lead forms." }); })}>{busy === "webhook" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <RefreshCw aria-hidden="true" size={18} />}Replace key</button>
               <button className="button button--secondary" type="button" onClick={() => setConfirmRotate(false)}><X aria-hidden="true" size={18} />Cancel</button>
             </> : <button className="button button--secondary" type="button" onClick={() => setConfirmRotate(true)}><RefreshCw aria-hidden="true" size={18} />Replace key</button>}

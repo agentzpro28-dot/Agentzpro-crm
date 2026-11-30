@@ -116,6 +116,31 @@ describe("GoogleAdsConnectionCard step order", () => {
     // The confirm button keeps the same strong red in dark mode.
     expect(screen.getByRole("button", { name: "Disconnect Google" })).toHaveClass("google-button-red");
   });
+
+  it("drops the 'Complete steps 1 and 2' line once leads can arrive (the badge says Receiving leads)", async () => {
+    vi.mocked(api.getGoogleAdsOverview).mockResolvedValueOnce(signedIn);
+    render(<GoogleAdsConnectionCard />);
+    expect(await screen.findByText("Receiving leads", { selector: ".status-badge" })).toBeInTheDocument();
+    expect(screen.queryByText("Complete steps 1 and 2 to start receiving leads to your account.")).not.toBeInTheDocument();
+  });
+
+  it("puts each confirm warning on its own line above its buttons, not inside the button row", async () => {
+    vi.mocked(api.getGoogleAdsOverview).mockResolvedValueOnce(signedIn);
+    render(<GoogleAdsConnectionCard />);
+    fireEvent.click(await screen.findByRole("button", { name: "Disconnect Google" }));
+    const disconnectWarning = screen.getByText(/^This removes only the Google sign-in\./);
+    const disconnectRow = screen.getByRole("button", { name: "Disconnect Google" }).parentElement!;
+    expect(disconnectRow).toHaveClass("button-group");
+    expect(disconnectWarning.closest(".button-group")).toBeNull();
+    expect(disconnectWarning.compareDocumentPosition(disconnectRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Replace key" }));
+    const keyWarning = screen.getByText(/^The old key stops working at once\./);
+    const keyRow = screen.getByRole("button", { name: "Replace key" }).parentElement!;
+    expect(keyRow).toHaveClass("button-group");
+    expect(keyWarning.closest(".button-group")).toBeNull();
+    expect(keyWarning.compareDocumentPosition(keyRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
 
 describe("GoogleAdsConnectionCard stop leads", () => {
