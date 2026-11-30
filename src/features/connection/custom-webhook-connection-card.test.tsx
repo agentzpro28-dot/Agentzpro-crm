@@ -68,6 +68,7 @@ describe("CustomWebhookConnectionCard", () => {
     expect(api.createCustomWebhook).not.toHaveBeenCalled();
     expect(screen.getByText(/old URL stops working at once/)).toBeInTheDocument();
     const confirm = screen.getAllByRole("button", { name: "Replace URL" }).find((button) => button.className.includes("button--danger"));
+    expect(confirm?.className).toMatch(/^button button--danger \S*redButton\S*$/);
     fireEvent.click(confirm as HTMLElement);
     await waitFor(() => expect(api.createCustomWebhook).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("New URL created. Paste it into your tools.")).toBeInTheDocument();
@@ -81,7 +82,7 @@ describe("CustomWebhookConnectionCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getByText("Lead arrival stopped")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create new webhook URL" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create new webhook URL" }).className).toMatch(/^button \S*createButton\S*$/);
   });
 
   it("Pause opens the warning pop-up; Cancel at the top closes it and pauses nothing", async () => {
@@ -147,6 +148,9 @@ describe("CustomWebhookConnectionCard", () => {
     expect(row).toContainElement(screen.getByRole("button", { name: "Stop receiving webhook leads" }));
     // One fixed blue in light and dark mode, from this card's own CSS.
     expect(screen.getByRole("button", { name: "Replace URL" }).className).toMatch(/^button \S*replaceButton\S*$/);
+    // Stop keeps a strong red in dark mode, from this card's own CSS; Pause keeps its own amber class.
+    expect(screen.getByRole("button", { name: "Stop receiving webhook leads" }).className).toMatch(/^button button--danger \S*redButton\S*$/);
+    expect(pause.className).toMatch(/^button \S*pauseButton\S*$/);
   });
 
   it("keeps Stop available while paused", async () => {
@@ -176,6 +180,7 @@ describe("CustomWebhookConnectionCard", () => {
     vi.mocked(api.getCustomWebhookOverview).mockResolvedValueOnce({ canManage: true, hasWebhook: false, webhookStopped: false, webhook: null }).mockResolvedValue(ACTIVE);
     render(<CustomWebhookConnectionCard />);
     expect(await screen.findByText("Not set up")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create webhook URL" }).className).toMatch(/^button \S*createButton\S*$/);
     fireEvent.click(screen.getByRole("button", { name: "Create webhook URL" }));
     await waitFor(() => expect(api.createCustomWebhook).toHaveBeenCalledTimes(1));
     expect(await screen.findByLabelText("Webhook URL")).toBeInTheDocument();

@@ -40,3 +40,11 @@
    too faint behind white text). */
 .actionRow .replaceButton { background: #1f6feb; color: #fff; }
 .actionRow .replaceButton:hover:not(:disabled) { background: #174ea6; }
+
+/* Dark mode only: the theme's --primary / --danger turn light there, too faint behind white text. Create webhook URL
+   keeps the same blue as Replace URL, and the red Replace URL confirm and Stop keep the same red as the portal cards'
+   Disconnect. Light mode is unchanged. */
+:global(:root[data-theme="dark"]) .createButton { background: #1f6feb; }
+:global(:root[data-theme="dark"]) .createButton:hover:not(:disabled) { background: #174ea6; }
+:global(:root[data-theme="dark"]) .redButton { background: #c62828; }
+:global(:root[data-theme="dark"]) .redButton:hover:not(:disabled) { background: #a11d1d; }

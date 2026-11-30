@@ -101,15 +101,20 @@ describe("GoogleAdsConnectionCard step order", () => {
     render(<GoogleAdsConnectionCard />);
 
     expect(await screen.findByRole("button", { name: "Create webhook URL and key" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Create webhook URL and key" })).toHaveClass("google-button-blue");
     expect(screen.getByRole("link", { name: "Sign in with Google" })).toHaveAttribute("href", "/api/integrations/google/connect");
   });
 
   it("points Disconnect Google at step 2 for stopping leads", async () => {
     vi.mocked(api.getGoogleAdsOverview).mockResolvedValueOnce(signedIn);
     render(<GoogleAdsConnectionCard />);
-    fireEvent.click(await screen.findByRole("button", { name: "Disconnect Google" }));
+    const disconnect = await screen.findByRole("button", { name: "Disconnect Google" });
+    expect(disconnect).toHaveClass("google-button-red");
+    fireEvent.click(disconnect);
 
     expect(screen.getByText("This removes only the Google sign-in. Leads keep arriving; new leads will not get campaign names until you sign in again. To stop leads, use Stop receiving Google Ads leads in step 2.")).toBeInTheDocument();
+    // The confirm button keeps the same strong red in dark mode.
+    expect(screen.getByRole("button", { name: "Disconnect Google" })).toHaveClass("google-button-red");
   });
 });
 
@@ -141,7 +146,9 @@ describe("GoogleAdsConnectionCard stop leads", () => {
   it("shows no pop-up when stopping fails, only the error", async () => {
     vi.mocked(api.stopGoogleAdsWebhook).mockRejectedValueOnce(new Error("Google Ads leads could not be stopped. Try again."));
     render(<GoogleAdsConnectionCard />);
-    fireEvent.click(await screen.findByRole("button", { name: "Stop receiving Google Ads leads" }));
+    const stop = await screen.findByRole("button", { name: "Stop receiving Google Ads leads" });
+    expect(stop).toHaveClass("google-button-red");
+    fireEvent.click(stop);
     expect(await screen.findByText("Google Ads leads could not be stopped. Try again.")).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.getByText("Receiving leads")).toBeInTheDocument();
@@ -154,7 +161,7 @@ describe("GoogleAdsConnectionCard stop leads", () => {
     expect(screen.getByText("Lead arrival stopped")).toBeInTheDocument();
     expect(screen.queryByText("Leads arriving")).not.toBeInTheDocument();
     expect(screen.queryByText(/Running more campaigns\?/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Generate new webhook URL and key" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generate new webhook URL and key" })).toHaveClass("google-button-blue");
   });
 });
 

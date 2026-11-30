@@ -4098,6 +4098,12 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
 .google-signin-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 :root[data-theme="dark"] .google-signin-button { border-color: #8e918f; background: #131314; color: #e3e3e3; }
 :root[data-theme="dark"] .google-signin-button:hover { background: #1f1f20; }
+/* Google Ads card only. Dark mode only: the theme's --primary / --danger turn light there, too faint behind white text,
+   so the blue and red buttons keep the strong colours the portal cards use. Light mode is unchanged. */
+:root[data-theme="dark"] .google-button-blue { background: #1f6feb; }
+:root[data-theme="dark"] .google-button-blue:hover:not(:disabled) { background: #174ea6; }
+:root[data-theme="dark"] .google-button-red { background: #c62828; }
+:root[data-theme="dark"] .google-button-red:hover:not(:disabled) { background: #a11d1d; }
 @media (max-width: 640px) { .google-copy-row { flex-wrap: wrap; } .field .google-copy-row input { flex-basis: 100%; } .google-copy-row__action { flex: 1; min-height: 42px; border-left: 0; border-top: 1px solid var(--border); } .google-copy-row__action + .google-copy-row__action { border-left: 1px solid var(--border); } }
 
 /* Webhook card on the Connection page: the example body, in the same rounded box as the URL, with Copy built in. */
@@ -4112,6 +4118,12 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
 .integration-card--google { --integration-accent: #188038; }
 .integration-card--webhook { --integration-accent: #7c3aed; }
 :root[data-theme="dark"] .integration-card--facebook { --integration-accent: #4599ff; }
+/* Facebook card only. Dark mode only: the theme's --primary / --danger turn light there, too faint behind white text,
+   so Connect and Disconnect keep the strong colours the portal cards use. Light mode is unchanged. */
+:root[data-theme="dark"] .facebook-button-blue { background: #1f6feb; }
+:root[data-theme="dark"] .facebook-button-blue:hover:not(:disabled) { background: #174ea6; }
+:root[data-theme="dark"] .facebook-button-red { background: #c62828; }
+:root[data-theme="dark"] .facebook-button-red:hover:not(:disabled) { background: #a11d1d; }
 :root[data-theme="dark"] .integration-card--google { --integration-accent: #5bb974; }
 :root[data-theme="dark"] .integration-card--webhook { --integration-accent: #a78bfa; }
 .integration-card--portal { --integration-accent: #d9480f; }

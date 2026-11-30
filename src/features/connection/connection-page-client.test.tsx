@@ -103,6 +103,10 @@ describe("ConnectionPageClient Facebook SDK readiness", () => {
     const actions = screen.getAllByRole("button", { name: /Connect Facebook|Disconnect all|^Disconnect$|Reconnect/ }) as HTMLButtonElement[];
     expect(actions.length).toBeGreaterThanOrEqual(4);
     expect(actions.every((button) => button.disabled)).toBe(true);
+    // Strong blue / red in dark mode, from this card's own classes; Reconnect stays a plain secondary button.
+    expect(screen.getAllByRole("button", { name: /Connect Facebook/ }).every((button) => button.classList.contains("facebook-button-blue"))).toBe(true);
+    expect(screen.getAllByRole("button", { name: /Disconnect all|^Disconnect$/ }).every((button) => button.classList.contains("facebook-button-red"))).toBe(true);
+    expect(screen.getAllByRole("button", { name: "Reconnect" }).every((button) => button.className === "button button--secondary")).toBe(true);
     expect(screen.getByText(/Ask the company owner to reconnect Facebook/)).toBeInTheDocument();
   });
 

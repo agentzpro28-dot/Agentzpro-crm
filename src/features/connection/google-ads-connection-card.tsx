@@ -108,7 +108,7 @@ export function GoogleAdsConnectionCard() {
               <span><strong>{account.name ?? "Unnamed account"}</strong><small>{formatCustomerId(account.customerId)}{account.loginCustomerId ? ` · via manager ${formatCustomerId(account.loginCustomerId)}` : ""}</small></span>
             </label>)}</div>}
             <div className="button-group">
-              <button className="button" type="button" disabled={busy === "save"} onClick={() => void run("save", async () => { await saveGoogleAdsAccounts(selected); setAccountOptions(null); await reload(); setMessage({ tone: "success", text: "Google Ads accounts saved." }); })}>{busy === "save" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <Check aria-hidden="true" size={18} />}Save accounts</button>
+              <button className="button google-button-blue" type="button" disabled={busy === "save"} onClick={() => void run("save", async () => { await saveGoogleAdsAccounts(selected); setAccountOptions(null); await reload(); setMessage({ tone: "success", text: "Google Ads accounts saved." }); })}>{busy === "save" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <Check aria-hidden="true" size={18} />}Save accounts</button>
               <button className="button button--secondary" type="button" onClick={() => setAccountOptions(null)}><X aria-hidden="true" size={18} />Cancel</button>
             </div>
           </div> : null}
@@ -117,9 +117,9 @@ export function GoogleAdsConnectionCard() {
             {overview.needsReconnect ? <GoogleSignInButton /> : null}
             {confirmDisconnect ? <>
               <span className="field-help">This removes only the Google sign-in. Leads keep arriving; new leads will not get campaign names until you sign in again. To stop leads, use Stop receiving Google Ads leads in step 2.</span>
-              <button className="button button--danger" type="button" disabled={busy === "disconnect"} onClick={() => void run("disconnect", async () => { await disconnectGoogleAds(); setConfirmDisconnect(false); setAccountOptions(null); await reload(); setMessage({ tone: "success", text: "Google sign-in removed. Leads keep arriving." }); })}>{busy === "disconnect" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <Unplug aria-hidden="true" size={18} />}Disconnect Google</button>
+              <button className="button button--danger google-button-red" type="button" disabled={busy === "disconnect"} onClick={() => void run("disconnect", async () => { await disconnectGoogleAds(); setConfirmDisconnect(false); setAccountOptions(null); await reload(); setMessage({ tone: "success", text: "Google sign-in removed. Leads keep arriving." }); })}>{busy === "disconnect" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <Unplug aria-hidden="true" size={18} />}Disconnect Google</button>
               <button className="button button--secondary" type="button" onClick={() => setConfirmDisconnect(false)}><X aria-hidden="true" size={18} />Cancel</button>
-            </> : <button className="button button--danger" type="button" onClick={() => setConfirmDisconnect(true)}><Unplug aria-hidden="true" size={18} />Disconnect Google</button>}
+            </> : <button className="button button--danger google-button-red" type="button" onClick={() => setConfirmDisconnect(true)}><Unplug aria-hidden="true" size={18} />Disconnect Google</button>}
           </div>
         </> : <div className="button-group"><GoogleSignInButton /></div>}
       </div>
@@ -149,18 +149,18 @@ export function GoogleAdsConnectionCard() {
           <div className="button-group">
             {confirmRotate ? <>
               <span className="field-help">The old key stops working at once. Any lead a form sends before you paste the new key into it is lost; Google does not resend it.</span>
-              <button className="button button--danger" type="button" disabled={busy === "webhook"} onClick={() => void run("webhook", async () => { await createGoogleAdsWebhook(); await reload(); setConfirmRotate(false); setMessage({ tone: "success", text: "New key created. Paste it into your Google Ads lead forms." }); })}>{busy === "webhook" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <RefreshCw aria-hidden="true" size={18} />}Replace key</button>
+              <button className="button button--danger google-button-red" type="button" disabled={busy === "webhook"} onClick={() => void run("webhook", async () => { await createGoogleAdsWebhook(); await reload(); setConfirmRotate(false); setMessage({ tone: "success", text: "New key created. Paste it into your Google Ads lead forms." }); })}>{busy === "webhook" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <RefreshCw aria-hidden="true" size={18} />}Replace key</button>
               <button className="button button--secondary" type="button" onClick={() => setConfirmRotate(false)}><X aria-hidden="true" size={18} />Cancel</button>
             </> : <button className="button button--secondary" type="button" onClick={() => setConfirmRotate(true)}><RefreshCw aria-hidden="true" size={18} />Replace key</button>}
           </div>
           <div className="button-group">
-            <button className="button button--danger" type="button" disabled={busy === "stop"} onClick={() => void run("stop", async () => { await stopGoogleAdsWebhook(); setConfirmRotate(false); await reload(); setStoppedNotice(true); })}>{busy === "stop" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <Unplug aria-hidden="true" size={18} />}Stop receiving Google Ads leads</button>
+            <button className="button button--danger google-button-red" type="button" disabled={busy === "stop"} onClick={() => void run("stop", async () => { await stopGoogleAdsWebhook(); setConfirmRotate(false); await reload(); setStoppedNotice(true); })}>{busy === "stop" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <Unplug aria-hidden="true" size={18} />}Stop receiving Google Ads leads</button>
           </div>
         </> : overview.webhookStopped ? <>
           <p className="google-stopped">Lead arrival stopped<X aria-hidden="true" size={18} /></p>
           <p className="field-help">To reconnect, generate a new webhook URL and key and add them to your Google Ads lead forms.</p>
-          <div className="button-group"><button className="button" type="button" disabled={busy === "webhook"} onClick={() => void run("webhook", async () => { await createGoogleAdsWebhook(); await reload(); setMessage({ tone: "success", text: "New webhook URL and key created. Add them to your Google Ads lead forms." }); })}>{busy === "webhook" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <KeyRound aria-hidden="true" size={18} />}Generate new webhook URL and key</button></div>
-        </> : <div className="button-group"><button className="button" type="button" disabled={busy === "webhook"} onClick={() => void run("webhook", async () => { await createGoogleAdsWebhook(); await reload(); })}>{busy === "webhook" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <KeyRound aria-hidden="true" size={18} />}Create webhook URL and key</button></div>}
+          <div className="button-group"><button className="button google-button-blue" type="button" disabled={busy === "webhook"} onClick={() => void run("webhook", async () => { await createGoogleAdsWebhook(); await reload(); setMessage({ tone: "success", text: "New webhook URL and key created. Add them to your Google Ads lead forms." }); })}>{busy === "webhook" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <KeyRound aria-hidden="true" size={18} />}Generate new webhook URL and key</button></div>
+        </> : <div className="button-group"><button className="button google-button-blue" type="button" disabled={busy === "webhook"} onClick={() => void run("webhook", async () => { await createGoogleAdsWebhook(); await reload(); })}>{busy === "webhook" ? <Loader2 className="spin" aria-hidden="true" size={18} /> : <KeyRound aria-hidden="true" size={18} />}Create webhook URL and key</button></div>}
       </div>
       {stoppedNotice ? <LeadsStoppedPopup onOk={() => setStoppedNotice(false)} /> : null}
     </> : null}
