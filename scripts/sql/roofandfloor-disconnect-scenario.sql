@@ -3,17 +3,19 @@
 -- back (begin ... rollback), so nothing stays and no real company's row is read or changed. Run only after the
 -- migration is applied. Each check raises an exception on failure; reaching the final notice means every check passed.
 --
--- The Disconnect step runs the same UPDATE the app sends (RoofandFloorIntegrationService.disconnect).
+-- The Disconnect step runs the same UPDATE the app sends (RoofandFloorIntegrationService.disconnect). Its URL hashes
+-- (aaa..., bbb..., ccc..., ddd...) differ from roofandfloor-leads-scenario.sql's (111..., 222..., 333...), so both scripts
+-- can also run inside one transaction without finding each other's test rows.
 
 begin;
 
 do $$
 declare
   v_tenant uuid;
-  h1 text := pg_catalog.repeat('1', 64);
-  h2 text := pg_catalog.repeat('2', 64);
-  h3 text := pg_catalog.repeat('3', 64);
-  h4 text := pg_catalog.repeat('4', 64);
+  h1 text := pg_catalog.repeat('a', 64);
+  h2 text := pg_catalog.repeat('b', 64);
+  h3 text := pg_catalog.repeat('c', 64);
+  h4 text := pg_catalog.repeat('d', 64);
   v_integration uuid;
   v_row public.roofandfloor_integrations;
   v_match record;
@@ -48,6 +50,11 @@ begin
 
   -- 3. Regenerate on an active, paused row: the pause stays and the old URL is kept for 7 days (unchanged behaviour).
   update public.roofandfloor_integrations set paused_at = now() where id = v_integration;
+  -- A paused URL (current or old) is not found, so every request gets 404.
+  if exists (select 1 from public.find_roofandfloor_integration(h2) as f where f.id = v_integration)
+     or exists (select 1 from public.find_roofandfloor_integration(h1) as f where f.id = v_integration) then
+    raise exception '3: a paused URL must not resolve';
+  end if;
   v_result := public.save_roofandfloor_url(v_tenant, h3, 'enc-3');
   select * into v_row from public.roofandfloor_integrations where id = v_integration;
   if v_row.paused_at is null then raise exception '3: regenerate must keep the pause'; end if;
