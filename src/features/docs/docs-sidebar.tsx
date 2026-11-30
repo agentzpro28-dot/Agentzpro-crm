@@ -14,6 +14,7 @@ const INTEGRATION_LINKS = [
   { href: "/docs/integrations/sulekha", label: "Sulekha" },
   { href: "/docs/integrations/nobroker", label: "NoBroker" },
   { href: "/docs/integrations/olx-home", label: "OLX Home" },
+  { href: "/docs/integrations/roofandfloor", label: "RoofandFloor" },
 ] as const;
 
 function NavLinks({ activeHref }: { activeHref: string }) {

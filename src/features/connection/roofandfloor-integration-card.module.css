@@ -1,0 +1,99 @@
+/* The RoofandFloor card on the Integrations page: its own styles (amber band and icon), the same look as the other cards.
+   Paired with .integration-card so it always outranks that class's default accent, whatever order the CSS loads in. */
+:global(.integration-card).card { --integration-accent: #b7791f; }
+:global(:root[data-theme="dark"]) :global(.integration-card).card { --integration-accent: #f6c453; }
+
+.step { display: grid; gap: 14px; padding-top: 18px; border-top: 1px solid var(--border); }
+.step h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1rem; }
+.step :global(.button) { border-radius: 10px; font-weight: 600; }
+.step :global(.meta-item) { border-radius: 12px; border-left: 4px solid var(--border-strong); }
+.stepNumber { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--nav-active-bg); border: 1px solid var(--nav-active-border); color: var(--primary-strong); font-size: .8rem; font-weight: 700; }
+
+/* The URL: one rounded box with Show and Copy built in. */
+.copyRow { display: flex; align-items: stretch; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-muted); box-shadow: var(--shadow-field); transition: border-color .15s ease, box-shadow .15s ease; }
+.copyRow:hover { border-color: var(--border-strong); }
+.copyRow:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent); }
+.copyRow input { flex: 1; min-width: 0; min-height: 46px; padding: 0 14px; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; letter-spacing: .01em; }
+.copyAction { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 92px; padding: 0 16px; border: 0; border-left: 1px solid var(--border); background: var(--surface); color: var(--primary-strong); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer; transition: background .15s ease, color .15s ease; }
+.copyAction:hover { background: var(--nav-active-bg); }
+.copyAction:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.copyActionDone, .copyActionDone:hover { background: var(--success-bg); color: var(--success); }
+
+/* "Send this URL and the spec page link" line under the URL. */
+.sendLabel { margin: 0; font-size: .875rem; font-weight: 600; }
+
+/* Leads arriving: the Connected box. */
+.arrival { display: grid; gap: 10px; padding: 13px; border: 1px solid var(--nav-active-border); border-left: 4px solid var(--primary); border-radius: 12px; background: var(--nav-active-bg); }
+.arrivalStatus { display: inline-flex; align-items: center; gap: 6px; color: var(--primary-strong); font-weight: 800; }
+.arrivalStatus svg { flex: none; color: var(--primary); }
+
+/* Failed requests: each with its time and reason. */
+.section { display: grid; gap: 14px; padding-top: 18px; border-top: 1px solid var(--border); }
+.section h3 { margin: 0; font-size: 1rem; }
+.section :global(.section-title) { margin-bottom: 0; }
+.logList { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.log { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.logRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.logTime { color: var(--text); font-size: .875rem; font-weight: 600; }
+.logError { margin: 0; color: var(--danger); font-size: .875rem; overflow-wrap: anywhere; }
+
+/* RoofandFloor card only: the Pause pop-up's Cancel at the top, its icon, and the "paused" line. */
+.pausePopup { position: relative; }
+
+.pauseCancel {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+  font-size: .84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pauseCancel:hover { color: var(--text); background: var(--surface-muted); }
+.pauseCancel:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.pausePopup .pauseIcon { background: var(--warning-bg); color: var(--warning); }
+
+.pausedLine { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--warning); font-weight: 800; }
+.pausedLine svg { flex: none; }
+
+/* RoofandFloor card only: Regenerate URL, Pause / Resume and Disconnect side by side in one row (wraps only when the card is too narrow). */
+.actionRow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* RoofandFloor card only. Fixed colours (not the theme's --warning / --success, which turn light in dark mode) so the white
+   text stays readable. */
+.actionRow .pauseButton { background: #b45309; color: #fff; }
+.actionRow .pauseButton:hover:not(:disabled) { background: #92400e; }
+
+.actionRow .resumeButton { background: #16823a; color: #fff; }
+.actionRow .resumeButton:hover:not(:disabled) { background: #11652d; }
+
+/* RoofandFloor card only. Regenerate URL keeps one fixed blue in light and dark mode (the theme's --primary turns light blue in dark mode,
+   too faint behind white text). */
+.actionRow .regenerateButton { background: #1f6feb; color: #fff; }
+.actionRow .regenerateButton:hover:not(:disabled) { background: #174ea6; }
+
+/* RoofandFloor card only. Generate new webhook URL (after a Disconnect): the same fixed blue, for the same reason. */
+.actionRow .generateNewButton { background: #1f6feb; color: #fff; }
+.actionRow .generateNewButton:hover:not(:disabled) { background: #174ea6; }
+
+/* RoofandFloor card only. Disconnect keeps one fixed red in light and dark mode (white text stays readable on both). */
+.actionRow .disconnectButton { background: #c62828; color: #fff; }
+.actionRow .disconnectButton:hover:not(:disabled) { background: #a11d1d; }
+
+/* Regenerate URL confirm (red). Dark mode only: the theme's --danger turns light pink there, too faint behind white
+   text, so it keeps the Disconnect red. Light mode is unchanged. */
+:global(:root[data-theme="dark"]) .actionRow .regenerateConfirmButton { background: #c62828; }
+:global(:root[data-theme="dark"]) .actionRow .regenerateConfirmButton:hover:not(:disabled) { background: #a11d1d; }
+
+/* RoofandFloor card only: the "stopped" line after a Disconnect. */
+.disconnectedLine { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--danger); font-weight: 800; }
+.disconnectedLine svg { flex: none; }

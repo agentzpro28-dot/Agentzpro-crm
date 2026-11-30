@@ -72,6 +72,8 @@ describe("shared connection checks", () => {
       () => client.disconnectMagicbricks(),
       () => client.disconnectSulekha(),
       () => client.disconnectOlxHome(),
+      () => client.setRoofandFloorPaused(true),
+      () => client.disconnectRoofandFloor(),
     ];
     for (const [index, run] of change.entries()) {
       await Promise.all([client.getConnectionOverview(), client.getGoogleAdsOverview(), client.getCustomWebhookOverview()]);

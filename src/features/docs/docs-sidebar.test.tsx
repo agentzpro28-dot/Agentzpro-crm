@@ -20,6 +20,7 @@ it("links to all 9 integration docs", () => {
   expect(screen.getAllByRole("link", { name: "Sulekha" })[0]).toHaveAttribute("href", "/docs/integrations/sulekha");
   expect(screen.getAllByRole("link", { name: "NoBroker" })[0]).toHaveAttribute("href", "/docs/integrations/nobroker");
   expect(screen.getAllByRole("link", { name: "OLX Home" })[0]).toHaveAttribute("href", "/docs/integrations/olx-home");
+  expect(screen.getAllByRole("link", { name: "RoofandFloor" })[0]).toHaveAttribute("href", "/docs/integrations/roofandfloor");
 });
 
 it("marks the current page's link as the active one", () => {

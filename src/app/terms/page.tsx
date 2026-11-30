@@ -9,11 +9,11 @@ import styles from "../privacy-policy/privacy-policy.module.css";
 export const metadata: Metadata = {
   title: { absolute: "Terms of Service | AgentzPro" },
   description:
-    "Terms of Service for AgentzPro, operated by AI Digital Tamizha: accounts, free trial, subscriptions, cancellation and refunds, the Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home and webhook integrations, acceptable use, and your data.",
+    "Terms of Service for AgentzPro, operated by AI Digital Tamizha: accounts, free trial, subscriptions, cancellation and refunds, the Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home, RoofandFloor and webhook integrations, acceptable use, and your data.",
 };
 
 const EFFECTIVE_DATE = "October 15, 2026";
-const LAST_UPDATED = "November 27, 2026";
+const LAST_UPDATED = "November 30, 2026";
 
 const TOC = [
   ["agreement", "1. Agreement to these terms"],
@@ -31,16 +31,17 @@ const TOC = [
   ["sulekha", "13. Sulekha integration"],
   ["nobroker", "14. NoBroker integration"],
   ["olx-home", "15. OLX Home integration"],
-  ["ai-labels", "16. AI lead labels"],
-  ["your-data", "17. Your data and leads"],
-  ["acceptable-use", "18. Acceptable use"],
-  ["suspension", "19. Suspension and termination"],
-  ["availability", "20. Service availability and changes"],
-  ["disclaimer", "21. Disclaimer of warranties"],
-  ["liability", "22. Limitation of liability"],
-  ["governing-law", "23. Governing law"],
-  ["changes", "24. Changes to these terms"],
-  ["contact", "25. Contact us"],
+  ["roofandfloor", "16. RoofandFloor integration"],
+  ["ai-labels", "17. AI lead labels"],
+  ["your-data", "18. Your data and leads"],
+  ["acceptable-use", "19. Acceptable use"],
+  ["suspension", "20. Suspension and termination"],
+  ["availability", "21. Service availability and changes"],
+  ["disclaimer", "22. Disclaimer of warranties"],
+  ["liability", "23. Limitation of liability"],
+  ["governing-law", "24. Governing law"],
+  ["changes", "25. Changes to these terms"],
+  ["contact", "26. Contact us"],
 ] as const;
 
 function ExternalLink({ href, children }: { href: string; children: React.ReactNode }) {
@@ -68,7 +69,7 @@ export default function TermsPage() {
             <strong>AI Digital Tamizha</strong> (&quot;we&quot;, &quot;us&quot; or &quot;our&quot;), the owner and
             operator of <strong>AgentzPro</strong> (the &quot;Service&quot;), a multi-tenant, business-to-business lead
             management CRM that receives leads from Meta (Facebook and Instagram) Lead Ads, Google Ads, 99acres,
-            MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home and your own tools (webhook). Please read them
+            MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home, RoofandFloor and your own tools (webhook). Please read them
             carefully. By creating an account or using the Service, you agree to these Terms and to our{" "}
             <Link className={styles.link} href="/privacy-policy">Privacy Policy</Link>.
           </p>
@@ -98,11 +99,11 @@ export default function TermsPage() {
               <p>AgentzPro lets a business:</p>
               <ul>
                 <li>receive leads from its own Meta Lead Ads (Facebook and Instagram) and Google Ads lead forms;</li>
-                <li>receive property enquiries from its own 99acres, MagicBricks, Housing.com, NoBroker and OLX Home accounts;</li>
+                <li>receive property enquiries from its own 99acres, MagicBricks, Housing.com, NoBroker, OLX Home and RoofandFloor accounts;</li>
                 <li>receive customer enquiries from its own Sulekha account;</li>
                 <li>receive leads from its own tools through a webhook, such as website forms, Zapier or Pabbly;</li>
                 <li>add leads by hand, such as people who call the business;</li>
-                <li>see an AI label (Hot, Warm or Cold) on each lead from Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home or its webhook;</li>
+                <li>see an AI label (Hot, Warm or Cold) on each lead from Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home, RoofandFloor or its webhook;</li>
                 <li>organise and track leads, assign them to team members, and record statuses, notes and follow-up tasks with reminders; and</li>
                 <li>view a dashboard of its leads and download it as a PDF.</li>
               </ul>
@@ -481,11 +482,42 @@ export default function TermsPage() {
               </ul>
             </section>
 
-            <section id="ai-labels" className={styles.section}>
+            <section id="roofandfloor" className={styles.section}>
               <span className={styles.sectionNum}>16</span>
+              <h2 className={styles.sectionTitle}>RoofandFloor integration</h2>
+              <ul>
+                <li>
+                  <strong>Your own account only.</strong> You may set up the RoofandFloor integration only for a
+                  RoofandFloor account that your company owns or is authorised to use.
+                </li>
+                <li>
+                  <strong>Keep your webhook URL and API key private.</strong> The RoofandFloor webhook URL and API key
+                  shown on the Integrations page are for your company only. Give them only to RoofandFloor.
+                </li>
+                <li>
+                  <strong>Regenerate the URL only if it has leaked.</strong> When you regenerate it, a new webhook URL and
+                  API key are created and the old ones keep working for only 7 days. After 7 days, the old URL will not
+                  accept any leads. Within these 7 days, you must send RoofandFloor the new URL and API key. If the new
+                  URL is not connected within 7 days, your RoofandFloor leads will be lost. AgentzPro is not responsible
+                  for these lost leads; it is fully your responsibility.
+                </li>
+                <li>
+                  <strong>RoofandFloor&apos;s terms apply.</strong> Your use of RoofandFloor is governed by your own
+                  agreement with RoofandFloor. If RoofandFloor changes or stops lead delivery, this part of the Service
+                  may stop working. We are not responsible for RoofandFloor&apos;s actions or availability.
+                </li>
+                <li>
+                  <strong>Not affiliated with RoofandFloor.</strong> AgentzPro is an independent product and is not
+                  endorsed by or affiliated with RoofandFloor.
+                </li>
+              </ul>
+            </section>
+
+            <section id="ai-labels" className={styles.section}>
+              <span className={styles.sectionNum}>17</span>
               <h2 className={styles.sectionTitle}>AI lead labels</h2>
               <p>
-                AgentzPro gives each lead from Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home or your webhook an
+                AgentzPro gives each lead from Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home, RoofandFloor or your webhook an
                 automatic AI label (Hot, Warm or Cold) to help you decide who to contact first. Leads your team adds by
                 hand (call-in leads) are not labelled. Labels are suggestions made by an AI model and can be wrong. You decide how to treat each lead.
                 How lead data is prepared and sent for labelling, with names, email addresses and phone numbers removed,
@@ -494,7 +526,7 @@ export default function TermsPage() {
             </section>
 
             <section id="your-data" className={styles.section}>
-              <span className={styles.sectionNum}>17</span>
+              <span className={styles.sectionNum}>18</span>
               <h2 className={styles.sectionTitle}>Your data and leads</h2>
               <ul>
                 <li>
@@ -519,7 +551,7 @@ export default function TermsPage() {
             </section>
 
             <section id="acceptable-use" className={styles.section}>
-              <span className={styles.sectionNum}>18</span>
+              <span className={styles.sectionNum}>19</span>
               <h2 className={styles.sectionTitle}>Acceptable use</h2>
               <p>You agree not to:</p>
               <ul>
@@ -534,7 +566,7 @@ export default function TermsPage() {
             </section>
 
             <section id="suspension" className={styles.section}>
-              <span className={styles.sectionNum}>19</span>
+              <span className={styles.sectionNum}>20</span>
               <h2 className={styles.sectionTitle}>Suspension and termination</h2>
               <p>
                 We may suspend or end your access if you break these Terms, if a payment is not made, if your use puts
@@ -545,7 +577,7 @@ export default function TermsPage() {
             </section>
 
             <section id="availability" className={styles.section}>
-              <span className={styles.sectionNum}>20</span>
+              <span className={styles.sectionNum}>21</span>
               <h2 className={styles.sectionTitle}>Service availability and changes</h2>
               <p>
                 We work to keep the Service running, but we do not promise it will be uninterrupted or error free. It may
@@ -556,7 +588,7 @@ export default function TermsPage() {
             </section>
 
             <section id="disclaimer" className={styles.section}>
-              <span className={styles.sectionNum}>21</span>
+              <span className={styles.sectionNum}>22</span>
               <h2 className={styles.sectionTitle}>Disclaimer of warranties</h2>
               <p>
                 The Service is provided &quot;as is&quot; and &quot;as available&quot;. To the fullest extent permitted
@@ -568,7 +600,7 @@ export default function TermsPage() {
             </section>
 
             <section id="liability" className={styles.section}>
-              <span className={styles.sectionNum}>22</span>
+              <span className={styles.sectionNum}>23</span>
               <h2 className={styles.sectionTitle}>Limitation of liability</h2>
               <p>
                 To the fullest extent permitted by law, AI Digital Tamizha is not liable for any indirect, incidental,
@@ -580,7 +612,7 @@ export default function TermsPage() {
             </section>
 
             <section id="governing-law" className={styles.section}>
-              <span className={styles.sectionNum}>23</span>
+              <span className={styles.sectionNum}>24</span>
               <h2 className={styles.sectionTitle}>Governing law</h2>
               <p>
                 These Terms are governed by the laws of India. Any dispute arising from them or from the Service is
@@ -589,7 +621,7 @@ export default function TermsPage() {
             </section>
 
             <section id="changes" className={styles.section}>
-              <span className={styles.sectionNum}>24</span>
+              <span className={styles.sectionNum}>25</span>
               <h2 className={styles.sectionTitle}>Changes to these terms</h2>
               <p>
                 We may update these Terms from time to time. When we do, we change the &quot;Last updated&quot; date at
@@ -599,7 +631,7 @@ export default function TermsPage() {
             </section>
 
             <section id="contact" className={styles.section}>
-              <span className={styles.sectionNum}>25</span>
+              <span className={styles.sectionNum}>26</span>
               <h2 className={styles.sectionTitle}>Contact us</h2>
               <p>If you have any questions about these Terms, please contact us:</p>
               <div className={styles.contactCard}>

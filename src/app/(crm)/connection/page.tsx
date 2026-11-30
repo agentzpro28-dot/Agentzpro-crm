@@ -8,6 +8,7 @@ import { PortalIntegrationCard } from "@/features/connection/portal-integration-
 import { SulekhaIntegrationCard } from "@/features/connection/sulekha-integration-card";
 import { NoBrokerIntegrationCard } from "@/features/connection/nobroker-integration-card";
 import { OlxHomeIntegrationCard } from "@/features/connection/olx-home-integration-card";
+import { RoofandFloorIntegrationCard } from "@/features/connection/roofandfloor-integration-card";
 
 export const metadata: Metadata = {
   title: "Integrations",
@@ -24,5 +25,6 @@ export default function ConnectionPage() {
     <SulekhaIntegrationCard />
     <NoBrokerIntegrationCard />
     <OlxHomeIntegrationCard />
+    <RoofandFloorIntegrationCard />
   </div>;
 }

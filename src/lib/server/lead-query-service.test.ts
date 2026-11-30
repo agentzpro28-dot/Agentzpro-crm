@@ -767,6 +767,32 @@ describe("OLX Home leads", () => {
   });
 });
 
+describe("RoofandFloor leads", () => {
+  it("shows the RoofandFloor lead id, 'RoofandFloor' as the page and the project as the ad, with no ad id", async () => {
+    const roofandfloor = { leadgen_id: null, google_lead_id: null, google_campaign_id: null, custom_lead_ref: null, custom_source_name: null, portal_lead_ref: null, portal_project_name: null, magicbricks_lead_ref: null, magicbricks_project_name: null, housing_lead_ref: null, housing_project_name: null, nobroker_lead_ref: null, nobroker_project_name: null, olx_home_lead_ref: null, olx_home_project_name: null, roofandfloor_lead_ref: null, roofandfloor_project_name: null, lead_phone: "9876543210", ad_id: null, ad_name: null, lead_created_time: "2026-11-27T10:00:00Z", status: "New Lead", label: "Warm", label_source: "ai", lead_source: "roofandfloor", facebook_pages: null };
+    const leads = builder({ data: [
+      { ...roofandfloor, id: "lead-1", lead_name: "Test Customer", roofandfloor_lead_ref: "RF123456", roofandfloor_project_name: "Green Valley Phase 2" },
+      { ...roofandfloor, id: "lead-2", lead_name: "RoofandFloor Lead", roofandfloor_lead_ref: null, roofandfloor_project_name: null },
+    ], error: null, count: 2 });
+    const timezone = builder({ data: { timezone: "Asia/Kolkata" }, error: null });
+    mocks.from.mockImplementation((table: string) => table === "tenants" ? timezone : leads);
+    const result = await queryLeads(context, {}, EXPORT_PAGE);
+    expect(leads.select.mock.calls[0][0]).toContain("roofandfloor_lead_ref,roofandfloor_project_name");
+    expect(leads.select.mock.calls[0][0]).not.toContain("roofandfloor_integration_id");
+    expect(result.items[0]).toMatchObject({ source: "roofandfloor", leadgenId: "RF123456", facebookPage: "RoofandFloor", adName: "Green Valley Phase 2", adId: null });
+    expect(result.items[1]).toMatchObject({ source: "roofandfloor", leadgenId: "", facebookPage: "RoofandFloor", adName: "-" });
+  });
+
+  it("filters the RoofandFloor source by lead_platform, like any platform", async () => {
+    const leads = builder({ data: [], error: null, count: 0 });
+    const timezone = builder({ data: { timezone: "Asia/Kolkata" }, error: null });
+    mocks.from.mockImplementation((table: string) => table === "tenants" ? timezone : leads);
+    await queryLeads(context, { source: "roofandfloor" });
+    expect(leads.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
+    expect(leads.eq).toHaveBeenCalledWith("lead_platform", "roofandfloor");
+  });
+});
+
 describe("the company timezone of a signed-in request", () => {
   it("uses the timezone the login check already read, with no second read of the company row", async () => {
     const leads = builder({ data: [], error: null, count: 0 });
@@ -891,6 +917,7 @@ describe("countLeadsSavedSince (the background new-lead pop-up)", () => {
     ["a Sulekha lead", { lead_source: "sulekha", lead_platform: "sulekha" }, "Sulekha"],
     ["a NoBroker lead", { lead_source: "nobroker", lead_platform: "nobroker" }, "NoBroker"],
     ["an OLX Home lead", { lead_source: "olx_home", lead_platform: "olx_home" }, "OLX Home"],
+    ["a RoofandFloor lead", { lead_source: "roofandfloor", lead_platform: "roofandfloor" }, "RoofandFloor"],
     ["an unknown platform neutrally", { lead_source: "x", lead_platform: "something_new" }, "New lead"],
   ])("names %s", async (_name, row, source) => {
     mocks.from.mockReturnValue(builder({ data: [{ id: "lead-1", lead_name: "Ravi", created_at: "2026-11-25T09:59:58.1+00:00", ...row }], error: null, count: 1 }));
