@@ -24,5 +24,12 @@ export function RoofandFloorDocsUrl() {
   }, []);
 
   if (!url) return <code>{ROOFANDFLOOR_DOCS_PLACEHOLDER_URL}</code>;
-  return <><code>{url}</code> <span>(your company&apos;s own URL, shown only to you as the signed-in owner)</span></>;
+  // data-copy-text (see doc-to-text.ts): the docs "Copy page" button copies the placeholder instead of the owner's
+  // secret URL, and leaves out the "shown only to you" note, so the secret URL is never pasted into a chatbot.
+  return (
+    <>
+      <code data-copy-text={ROOFANDFLOOR_DOCS_PLACEHOLDER_URL}>{url}</code>{" "}
+      <span data-copy-text="">(your company&apos;s own URL, shown only to you as the signed-in owner)</span>
+    </>
+  );
 }

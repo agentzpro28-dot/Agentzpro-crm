@@ -31,5 +31,9 @@ it("puts the logo and doc links in the left sidebar, the buttons in the top bar 
   expect(within(screen.getByRole("main")).getByText("Doc body")).toBeInTheDocument();
   expect(within(sidebar).queryByText("Doc body")).toBeNull();
 
+  // The Copy page button sits with the doc, under the top bar; the top bar keeps only Docs / Pricing / Login.
+  expect(within(screen.getByRole("main")).getByRole("button", { name: "Copy page" })).toBeInTheDocument();
+  expect(within(topBar).queryByRole("button", { name: "Copy page" })).toBeNull();
+
   expect(within(screen.getByRole("contentinfo")).getByRole("link", { name: "Privacy Policy" })).toBeInTheDocument();
 });
