@@ -385,6 +385,26 @@
   .backToTop { animation: none; }
 }
 
+/* ---------- Copy page ---------- */
+
+/* The doc and its "Copy page" button: the button sits at the doc's top right, right under the Login button, on the
+   same line as the "Integrations" badge. Its look (border, size, hover) comes from landing.module.css .pricingButton,
+   so it matches the Docs and Pricing buttons. */
+.docFrame { position: relative; }
+
+/* -3px centres the 40px button on the 34px badge beside it. */
+.copyPage {
+  position: absolute;
+  top: -3px;
+  right: 0;
+}
+
+.copyPageButton {
+  gap: 8px;
+  min-width: 136px;
+  cursor: pointer;
+}
+
 /* Narrow windows: logo and buttons share the top row, the collapsible Integrations list sits above the doc. */
 @media (max-width: 860px) {
   .shell {
