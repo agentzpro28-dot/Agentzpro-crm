@@ -114,14 +114,16 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = { facebook: "Faceb
 /** Sources whose leads have no Facebook Page or ad, so the Page / Ad filters are greyed out and cleared on them. */
 export const SOURCES_WITHOUT_PAGE_AD: readonly LeadSource[] = ["google_ads", "custom_webhook", "99acres", "magicbricks", "housing", "sulekha", "nobroker", "olx_home", "roofandfloor"];
 
-// Where a call-in lead can say it came from: the ad platforms only. Telecaller is how it entered, not where the person
-// came from, and Webhook is a delivery channel, not an ad platform. Listed explicitly, so a new lead source never joins
-// the "+" form by accident. Keep in sync with call_in_platforms() and lead_data_came_from_check in
-// supabase/migrations/20261030120000_call_in_lead_came_from.sql.
-export type CallInPlatform = Extract<LeadSource, "facebook" | "google_ads">;
-export const CALL_IN_PLATFORMS = ["facebook", "google_ads"] as const satisfies readonly CallInPlatform[];
-/** What a call-in lead is credited to on each platform: a Facebook ad, a Google Ads campaign. */
-export const CALL_IN_REF_LABELS: Record<CallInPlatform, string> = { facebook: "Ad", google_ads: "Campaign" };
+// Where a call-in lead can say it came from: every lead platform except Telecaller (how it entered, not where the
+// person came from), in LEAD_SOURCES order. Taken from LEAD_SOURCES, so a new platform joins the "+" form here by
+// itself. The database decides which of them the company has connected right now (call_in_platform_connected) and
+// must list a new platform too: call-in-platforms.test.ts fails until call_in_platforms(), call_in_platform_connected()
+// and lead_data_came_from_check name it (supabase/migrations/20261201120000_call_in_came_from_all_platforms.sql).
+export type CallInPlatform = Exclude<LeadSource, "telecaller">;
+export const CALL_IN_PLATFORMS = LEAD_SOURCES.filter((source): source is CallInPlatform => source !== "telecaller") as readonly CallInPlatform[] as readonly [CallInPlatform, ...CallInPlatform[]];
+/** What a call-in lead is credited to on the platforms that have named ads: a Facebook ad, a Google Ads campaign. The
+ * other platforms have none, so the "+" form shows only their name. */
+export const CALL_IN_REF_LABELS: Partial<Record<CallInPlatform, string>> = { facebook: "Ad", google_ads: "Campaign" };
 
 // Call-in lead form limits; the create_telecaller_lead RPC enforces the same.
 export const CALL_IN_TEXT_MAX_LENGTH = 200;

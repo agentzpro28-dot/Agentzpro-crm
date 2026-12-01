@@ -54,9 +54,11 @@ describe("POST /api/leads/telecaller", () => {
 });
 
 describe("POST /api/leads/telecaller Came from", () => {
-  it("never accepts Webhook as where a call-in lead came from (it is a delivery channel, not an ad platform)", async () => {
-    const response = await post({ ...valid, cameFromPlatform: "custom_webhook" });
-    expect(response.status).toBe(400);
-    expect(mocks.create).not.toHaveBeenCalled();
-  });
+  it.each(["custom_webhook", "99acres", "magicbricks", "housing", "sulekha", "nobroker", "olx_home", "roofandfloor"])(
+    "passes %s through for the database to check it is connected", async (platform) => {
+      mocks.create.mockResolvedValue({ id: "lead-1" });
+      const response = await post({ ...valid, cameFromPlatform: platform });
+      expect(response.status).toBe(201);
+      expect(mocks.create.mock.calls[0][1]).toMatchObject({ cameFromPlatform: platform });
+    });
 });

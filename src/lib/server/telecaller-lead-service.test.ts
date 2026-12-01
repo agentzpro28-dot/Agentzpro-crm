@@ -51,6 +51,22 @@ describe("listCallInOrigins", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("list_call_in_origins", { p_tenant_id: "tenant-a" });
   });
 
+  it("keeps Webhook and every portal the database says is connected, by name, with no ads to pick", async () => {
+    mocks.rpc.mockResolvedValue({ data: { today: "2026-12-01", minDate: "2025-12-01", platforms: [
+      { id: "facebook", refs: [] }, { id: "custom_webhook", refs: [] }, { id: "99acres", refs: [] }, { id: "magicbricks", refs: [] },
+      { id: "housing", refs: [] }, { id: "sulekha", refs: [] }, { id: "nobroker", refs: [] }, { id: "olx_home", refs: [] }, { id: "roofandfloor", refs: [] },
+    ] }, error: null });
+    const result = await listCallInOrigins(context);
+    expect(result.platforms.map((platform) => platform.label)).toEqual(["Facebook", "Webhook", "99acres", "MagicBricks", "Housing.com", "Sulekha", "NoBroker", "OLX Home", "RoofandFloor"]);
+    expect(result.platforms.every((platform) => platform.refs.length === 0)).toBe(true);
+  });
+
+  it("sends a portal as the platform the lead came from", async () => {
+    mocks.rpc.mockResolvedValue({ data: "lead-2", error: null });
+    await createTelecallerLead(context, { ...input, cameFromPlatform: "magicbricks" });
+    expect(mocks.rpc.mock.calls[0][1]).toMatchObject({ p_came_from_platform: "magicbricks", p_came_from_ref_id: null });
+  });
+
   it("drops a platform the app does not know and malformed refs", async () => {
     mocks.rpc.mockResolvedValue({ data: { today: "2026-10-30", minDate: "2025-10-30", platforms: [
       { id: "telecaller", refs: [] }, { id: "facebook", refs: [{ id: 1, name: "bad" }, { id: "7", name: "Good" }] },
