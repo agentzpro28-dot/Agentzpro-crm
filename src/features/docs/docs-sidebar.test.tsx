@@ -23,6 +23,17 @@ it("links to all 9 integration docs", () => {
   expect(screen.getAllByRole("link", { name: "RoofandFloor" })[0]).toHaveAttribute("href", "/docs/integrations/roofandfloor");
 });
 
+it("shows the AgentzPro logo at the top, linking to the home page", () => {
+  mocks.usePathname.mockReturnValue("/docs/integrations/facebook");
+  render(<DocsSidebar />);
+  const home = screen.getByRole("link", { name: "AgentzPro home" });
+  expect(home).toHaveAttribute("href", "/");
+  expect(home).toHaveTextContent("AgentzPro");
+  // The logo comes before the Integrations links.
+  const docsNav = screen.getAllByRole("navigation", { name: "Docs" })[0];
+  expect(home.compareDocumentPosition(docsNav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 it("marks the current page's link as the active one", () => {
   mocks.usePathname.mockReturnValue("/docs/integrations/webhook");
   render(<DocsSidebar />);
