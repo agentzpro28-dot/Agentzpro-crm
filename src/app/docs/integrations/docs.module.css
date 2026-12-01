@@ -16,9 +16,10 @@
     "side foot";
 }
 
-/* The top bar, doc and footer share one width, so the doc ends right under the Login button. */
+/* The top bar, doc and footer share one width, so the doc ends right under the Login button. The side margin
+   (80px) stays wider than the back-to-top button's 24px offset + 44px size, so the button never covers content. */
 .container {
-  width: min(1000px, calc(100% - 112px));
+  width: min(1000px, calc(100% - 160px));
   margin-inline: auto;
 }
 
