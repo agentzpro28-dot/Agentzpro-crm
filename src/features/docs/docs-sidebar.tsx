@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { BrandLogo } from "@/components/brand-logo";
 import styles from "@/app/docs/integrations/docs.module.css";
 
 const INTEGRATION_LINKS = [
@@ -35,12 +36,21 @@ function NavLinks({ activeHref }: { activeHref: string }) {
   );
 }
 
-/** Left-hand doc navigation: one "Integrations" section linking to each of the 6 platform pages. */
+/**
+ * Left-hand doc sidebar: the AgentzPro logo (home link) on top, then one "Integrations" section linking to each
+ * platform page. The link list scrolls on its own when it is taller than the window. Narrow windows get the
+ * collapsible list instead.
+ */
 export function DocsSidebar() {
   const pathname = usePathname();
   return (
     <>
-      <nav className={styles.sidebar} aria-label="Docs">
+      <div className={styles.brand}>
+        <Link href="/" className={styles.brandLink} aria-label="AgentzPro home">
+          <BrandLogo />
+        </Link>
+      </div>
+      <nav className={styles.sidebarNav} aria-label="Docs">
         <p className={styles.navTitle}>Integrations</p>
         <NavLinks activeHref={pathname} />
       </nav>
