@@ -3,9 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AddCallInLeadDialog, resolveCameFrom, type CallInOrigins } from "@/features/leads/add-call-in-lead-dialog";
 
 // Shapes exactly as GET /api/leads/telecaller/origins answers (listCallInOrigins over list_call_in_origins): only the
-// platforms connected right now, each with its named ads (Facebook) or campaigns (Google Ads).
+// platforms connected right now, each with its named ads (Facebook) or campaigns (Google Ads); Webhook and the
+// portals never have any.
 const FACEBOOK = { id: "facebook" as const, label: "Facebook", refs: [{ id: "120200", name: "Villa Ad" }] };
 const GOOGLE = { id: "google_ads" as const, label: "Google Ads", refs: [] };
+const WEBHOOK = { id: "custom_webhook" as const, label: "Webhook", refs: [] };
+const NINETY_NINE_ACRES = { id: "99acres" as const, label: "99acres", refs: [] };
+const MAGICBRICKS = { id: "magicbricks" as const, label: "MagicBricks", refs: [] };
 const origins = (platforms: CallInOrigins["platforms"]): CallInOrigins => ({ today: "2026-10-30", minDate: "2025-10-30", platforms });
 
 type Sent = { posts: Array<Record<string, unknown>> };
@@ -102,6 +106,30 @@ describe("AddCallInLeadDialog", () => {
     fireEvent.click(screen.getByRole("option", { name: "Google Ads" }));
     await save();
     expect(sent.posts[0]).toMatchObject({ cameFromPlatform: "google_ads" });
+  });
+
+  it("with only one portal connected, shows its name chosen, no ad picker, and sends it", async () => {
+    const sent = mockApi([origins([MAGICBRICKS])]);
+    render(<AddCallInLeadDialog onClose={vi.fn()} onSaved={vi.fn()} />);
+    expect(await screen.findByText("MagicBricks")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Came from/ })).not.toBeInTheDocument();
+    await fillRequired();
+    await save();
+    expect(sent.posts[0]).toMatchObject({ cameFromPlatform: "magicbricks" });
+    expect(sent.posts[0]).not.toHaveProperty("cameFromRefId");
+  });
+
+  it("lists Webhook and the portals with Facebook in the dropdown; a portal has no ad picker", async () => {
+    const sent = mockApi([origins([FACEBOOK, WEBHOOK, NINETY_NINE_ACRES, MAGICBRICKS])]);
+    render(<AddCallInLeadDialog onClose={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Came from/ }));
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Facebook", "Webhook", "99acres", "MagicBricks"]);
+    fireEvent.click(screen.getByRole("option", { name: "99acres" }));
+    expect(screen.queryByRole("button", { name: /^Ad/ })).not.toBeInTheDocument();
+    await fillRequired();
+    await save();
+    expect(sent.posts[0]).toMatchObject({ cameFromPlatform: "99acres" });
+    expect(sent.posts[0]).not.toHaveProperty("cameFromRefId");
   });
 
   it("takes the call date from the calendar only: typing is blocked, the range is the last 365 days", async () => {

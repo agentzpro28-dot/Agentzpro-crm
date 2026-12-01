@@ -149,7 +149,7 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
 
   if (savedOn) return <SavedOnPopup day={savedOn} onOk={onSaved} />;
 
-  const refLabel = chosenPlatform ? CALL_IN_REF_LABELS[chosenPlatform.id] : "";
+  const refLabel = chosenPlatform ? CALL_IN_REF_LABELS[chosenPlatform.id] ?? "" : "";
   return <div className="mvp-call-in__backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
     <div className="mvp-call-in" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <div className="mvp-call-in__header">
