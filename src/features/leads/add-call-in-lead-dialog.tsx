@@ -167,7 +167,7 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
         </div> : null}
         {platforms.length > 1 ? <div className="mvp-call-in__field">
           <span id={cameFromLabelId}>Came from<em aria-hidden="true"> *</em></span>
-          <OptionPicker labelId={cameFromLabelId} value={choice.platform} placeholder="Select the platform" options={platforms.map((platform) => ({ value: platform.id, label: platform.label }))}
+          <OptionPicker labelId={cameFromLabelId} value={choice.platform} placeholder="Select the platform" scrollable options={platforms.map((platform) => ({ value: platform.id, label: platform.label }))}
             onChange={(next) => { setChoice({ platform: next, ref: "" }); setErrors((current) => ({ ...current, cameFrom: undefined })); setFormError(null); }} />
           {errors.cameFrom ? <span className="mvp-call-in__error" role="alert">{errors.cameFrom}</span> : null}
         </div> : null}

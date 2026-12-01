@@ -124,6 +124,8 @@ describe("AddCallInLeadDialog", () => {
     render(<AddCallInLeadDialog onClose={vi.fn()} onSaved={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: /Came from/ }));
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Facebook", "Webhook", "99acres", "MagicBricks"]);
+    // Up to 10 platforms: the list scrolls inside instead of stretching the form.
+    expect(screen.getByRole("listbox", { name: /Came from/ })).toHaveClass("mvp-option-picker__panel--scroll");
     fireEvent.click(screen.getByRole("option", { name: "99acres" }));
     expect(screen.queryByRole("button", { name: /^Ad/ })).not.toBeInTheDocument();
     await fillRequired();
