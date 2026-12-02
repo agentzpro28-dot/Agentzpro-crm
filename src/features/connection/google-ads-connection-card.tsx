@@ -39,7 +39,9 @@ export function GoogleAdsConnectionCard() {
   const [confirmRotate, setConfirmRotate] = useState(false);
   const [stoppedNotice, setStoppedNotice] = useState(false);
   const [copied, setCopied] = useState<"url" | "key" | null>(null);
-  // The key is a secret: hidden like a password until the owner chooses to show it. Copy works either way.
+  // The URL (it carries the token) and the key are secrets: each hidden like a password until the owner chooses to
+  // show it. Copy works either way.
+  const [showUrl, setShowUrl] = useState(false);
   const [showKey, setShowKey] = useState(false);
 
   useEffect(() => {
@@ -131,7 +133,8 @@ export function GoogleAdsConnectionCard() {
         {webhook ? <>
           <p className="field-help"><strong>Running more campaigns?</strong> Paste this same URL and key into each lead form. No new key needed.</p>
           <div className="field"><label htmlFor="google-webhook-url">Webhook URL</label>
-            <div className="google-copy-row"><input id="google-webhook-url" readOnly value={webhook.url} onFocus={(event) => event.currentTarget.select()} />
+            <div className="google-copy-row"><input id="google-webhook-url" type={showUrl ? "text" : "password"} autoComplete="off" readOnly value={webhook.url} onFocus={(event) => event.currentTarget.select()} />
+              <button className="google-copy-row__action" type="button" aria-pressed={showUrl} aria-label={showUrl ? "Hide webhook URL" : "Show webhook URL"} onClick={() => setShowUrl((current) => !current)}>{showUrl ? <EyeOff aria-hidden="true" size={16} /> : <Eye aria-hidden="true" size={16} />}{showUrl ? "Hide" : "Show"}</button>
               <button className={`google-copy-row__action${copied === "url" ? " google-copy-row__action--done" : ""}`} type="button" onClick={() => void copy("url", webhook.url)}>{copied === "url" ? <Check aria-hidden="true" size={16} /> : <Copy aria-hidden="true" size={16} />}{copied === "url" ? "Copied" : "Copy"}</button></div></div>
           <div className="field"><label htmlFor="google-webhook-key">Key</label>
             <div className="google-copy-row"><input id="google-webhook-key" type={showKey ? "text" : "password"} autoComplete="off" readOnly value={webhook.key} onFocus={(event) => event.currentTarget.select()} />
