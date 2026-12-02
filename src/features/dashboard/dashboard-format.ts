@@ -63,7 +63,7 @@ export function rankStatuses(byStatus: Array<{ status: string; count: number }>)
     .map(({ status, count }) => ({ status, count, share: total ? Math.round((count / total) * 100) : 0 }));
 }
 
-/** The non-ranked rows get_dashboard_platform_stats adds to topItems: totals, not a ranked item. */
+/** The non-ranked rows get_dashboard_platform_stats_v2 adds to topItems: totals, not a ranked item. */
 const CATCH_ALL_ITEM_IDS = new Set(["other", "unattributed"]);
 
 export type TopItem = { id: string; name: string | null; count: number };
@@ -90,7 +90,7 @@ const ITEM_COLORS = [...CHART_COLORS.slice(0, 7), "var(--status-12)"];
 
 /**
  * Top-items rows (ads, ad groups), each ranked item in its own colour so the bars can be told apart. The
- * database returns at most 8 ranked items (get_dashboard_platform_stats), so colours never repeat. The "Other"
+ * database returns at most 8 ranked items (get_dashboard_platform_stats_v2), so colours never repeat. The "Other"
  * and "Unattributed" catch-all rows are neutral grey: they are totals, not a ranked item, so they never borrow
  * an item's colour.
  */
