@@ -4106,12 +4106,6 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
 :root[data-theme="dark"] .google-button-red:hover:not(:disabled) { background: #a11d1d; }
 @media (max-width: 640px) { .google-copy-row { flex-wrap: wrap; } .field .google-copy-row input { flex-basis: 100%; } .google-copy-row__action { flex: 1; min-height: 42px; border-left: 0; border-top: 1px solid var(--border); } .google-copy-row__action + .google-copy-row__action { border-left: 1px solid var(--border); } }
 
-/* Webhook card on the Connection page: the example body, in the same rounded box as the URL, with Copy built in. */
-.webhook-sample__label { font-size: .875rem; font-weight: 600; }
-.webhook-sample { display: flex; align-items: stretch; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-muted); box-shadow: var(--shadow-field); }
-.webhook-sample pre { flex: 1; min-width: 0; margin: 0; padding: 12px 14px; overflow-x: auto; color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; line-height: 1.5; white-space: pre; }
-@media (max-width: 640px) { .webhook-sample { flex-wrap: wrap; } .webhook-sample pre { flex-basis: 100%; } .webhook-sample .google-copy-row__action { flex: 1; min-height: 42px; border-left: 0; border-top: 1px solid var(--border); } }
-
 /* Integrations page: one card per lead source, told apart by a colored top band and icon badge. */
 .integration-card { --integration-accent: var(--primary); border-top: 4px solid var(--integration-accent); }
 .integration-card--facebook { --integration-accent: #1877f2; }

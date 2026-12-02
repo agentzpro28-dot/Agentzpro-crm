@@ -10,15 +10,6 @@ import styles from "./custom-webhook-connection-card.module.css";
 
 type Busy = "create" | "replace" | "stop" | "pause" | "resume" | null;
 
-/** What a tool sends: the fields the webhook reads by name. Any other field is saved with the lead as it is. */
-export const SAMPLE_WEBHOOK_BODY = JSON.stringify({
-  name: "John Doe",
-  phone: "9876543210",
-  email: "john@example.com",
-  source: "Landing Page",
-  lead_id: "optional-your-own-id",
-}, null, 2);
-
 /**
  * Webhook on the Connection page: one secret URL per company that any tool able to send a POST request (website form
  * plugins, Zapier, Pabbly, the company's own software) uses to send leads. The URL is the only secret, so it is shown
@@ -32,7 +23,7 @@ export function CustomWebhookConnectionCard() {
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [stoppedNotice, setStoppedNotice] = useState(false);
   const [confirmPause, setConfirmPause] = useState(false);
-  const [copied, setCopied] = useState<"url" | "sample" | null>(null);
+  const [copied, setCopied] = useState<"url" | null>(null);
   const [showUrl, setShowUrl] = useState(false);
   const urlInputId = useId();
 
@@ -61,7 +52,7 @@ export function CustomWebhookConnectionCard() {
     }
   }
 
-  async function copy(kind: "url" | "sample", value: string): Promise<void> {
+  async function copy(kind: "url", value: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(value);
       setCopied(kind);
@@ -90,13 +81,6 @@ export function CustomWebhookConnectionCard() {
           <div className="google-copy-row"><input id={urlInputId} type={showUrl ? "text" : "password"} autoComplete="off" readOnly value={webhook.url} onFocus={(event) => event.currentTarget.select()} />
             <button className="google-copy-row__action" type="button" aria-pressed={showUrl} onClick={() => setShowUrl((current) => !current)}>{showUrl ? <EyeOff aria-hidden="true" size={16} /> : <Eye aria-hidden="true" size={16} />}{showUrl ? "Hide" : "Show"}</button>
             <button className={`google-copy-row__action${copied === "url" ? " google-copy-row__action--done" : ""}`} type="button" onClick={() => void copy("url", webhook.url)}>{copied === "url" ? <Check aria-hidden="true" size={16} /> : <Copy aria-hidden="true" size={16} />}{copied === "url" ? "Copied" : "Copy"}</button></div></div>
-        <div className="field"><span className="webhook-sample__label">Example body</span>
-          <div className="webhook-sample">
-            <pre aria-label="Example webhook body">{SAMPLE_WEBHOOK_BODY}</pre>
-            <button className={`google-copy-row__action${copied === "sample" ? " google-copy-row__action--done" : ""}`} type="button" onClick={() => void copy("sample", SAMPLE_WEBHOOK_BODY)}>{copied === "sample" ? <Check aria-hidden="true" size={16} /> : <Copy aria-hidden="true" size={16} />}{copied === "sample" ? "Copied" : "Copy"}</button>
-          </div>
-          <p className="field-help">Phone or email is required. Any other field, such as city or budget, is saved with the lead. A lead sent again with the same lead_id is not saved twice.</p>
-        </div>
         {webhook.lastLeadAt && !paused ? <div className="google-arrival">
           <strong className="google-arrival__status">Leads arriving<Check aria-hidden="true" size={18} /></strong>
           <span className="field-help">Last lead {formatDateTime(webhook.lastLeadAt)}</span>
