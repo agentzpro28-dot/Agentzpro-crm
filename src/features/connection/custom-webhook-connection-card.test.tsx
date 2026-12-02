@@ -12,7 +12,7 @@ vi.mock("@/services/crm-api-client", () => ({
   setCustomWebhookPaused: vi.fn(),
 }));
 
-const { CustomWebhookConnectionCard, SAMPLE_WEBHOOK_BODY } = await import("@/features/connection/custom-webhook-connection-card");
+const { CustomWebhookConnectionCard } = await import("@/features/connection/custom-webhook-connection-card");
 const api = await import("@/services/crm-api-client");
 
 beforeEach(() => {
@@ -47,13 +47,15 @@ describe("CustomWebhookConnectionCard", () => {
     expect(link).toHaveTextContent("(opens in a new tab)");
   });
 
-  it("shows the example body and tells the owner never to put the URL in website code", async () => {
+  it("tells the owner never to put the URL in website code, and leaves the example body to the setup guide", async () => {
     render(<CustomWebhookConnectionCard />);
-    expect(await screen.findByLabelText("Example webhook body")).toHaveTextContent("\"lead_id\": \"optional-your-own-id\"");
-    expect(SAMPLE_WEBHOOK_BODY).toContain("\"source\": \"Landing Page\"");
-    expect(screen.getByText(/Never put it in your website/)).toHaveTextContent("Leads sent from a web page are refused.");
-    expect(screen.getByText(/Phone or email is required/)).toBeInTheDocument();
+    expect(await screen.findByText(/Never put it in your website/)).toHaveTextContent("Leads sent from a web page are refused.");
     expect(screen.getByText("None yet")).toBeInTheDocument();
+    // The example body and the field rules live only in /docs/integrations/webhook, not on the card.
+    expect(screen.queryByLabelText("Example webhook body")).not.toBeInTheDocument();
+    expect(screen.queryByText("Example body")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Phone or email is required/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Copy" })).toHaveLength(1);
   });
 
   it("shows Leads arriving once a lead came in on this URL", async () => {
