@@ -52,10 +52,24 @@ describe("GoogleAdsConnectionCard webhook key", () => {
     expect(link).toHaveTextContent("(opens in a new tab)");
   });
 
-  it("keeps the webhook URL visible", async () => {
+  it("hides the webhook URL like a password until Show is clicked, and Copy copies the real URL either way", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<GoogleAdsConnectionCard />);
+
     const url = await screen.findByLabelText("Webhook URL") as HTMLInputElement;
+    expect(url.type).toBe("password");
+    expect(url.value).toBe("https://crm.example.com/api/webhooks/google-ads/token");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Copy" })[0]);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("https://crm.example.com/api/webhooks/google-ads/token"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Show webhook URL" }));
     expect(url.type).toBe("text");
+    fireEvent.click(screen.getByRole("button", { name: "Hide webhook URL" }));
+    expect(url.type).toBe("password");
+    // The key keeps its own Show button and stays hidden.
+    expect((screen.getByLabelText("Key") as HTMLInputElement).type).toBe("password");
   });
 });
 
