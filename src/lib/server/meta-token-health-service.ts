@@ -15,8 +15,8 @@ import { getSupabaseAdminClient } from "@/lib/server/supabase-admin";
  * (https://developers.facebook.com/docs/facebook-login/best-practices/)
  *
  * Without this, user_token_status was written 'active' at connect and 'invalid' at disconnect and never
- * moved again, so a token revoked at Facebook - or a data-access window that lapsed - was only ever
- * discovered passively, by leads failing to arrive.
+ * moved again, so a token revoked at Facebook was only ever discovered passively, by leads failing to
+ * arrive.
  *
  * Two rules govern every write here:
  *
@@ -116,24 +116,9 @@ export class MetaTokenHealthService {
       return "flagged";
     }
 
-    // The token itself is good. Data access is a separate clock: per Meta's auth-vs-data guide it lapses
-    // 90 days after the person was last active, and leads_retrieval is not on that page's list of
-    // never-expiring permissions. Once it lapses, retrieval stops while debug_token still reports a valid
-    // token - so this is checked independently of the token verdict. ConnectionService derives the same
-    // condition at read time for the UI; writing it here is what makes the stored row usable by the lead
-    // pipeline, which reads connection_status directly.
-    const dataAccessLapsed = inspected.dataAccessExpiresAt !== null
-      && new Date(inspected.dataAccessExpiresAt).getTime() <= Date.now();
-
-    if (dataAccessLapsed) {
-      await this.flag(connection, "reauthorization_required", "DATA_ACCESS_EXPIRED", {
-        user_token_expires_at: inspected.userTokenExpiresAt,
-        data_access_expires_at: inspected.dataAccessExpiresAt,
-        granted_permissions: inspected.grantedPermissions,
-      });
-      return "flagged";
-    }
-
+    // Meta's data access date is saved for reference only. A passed date never flags the connection on its
+    // own: Meta does not say it stops lead retrieval, and leads are fetched with the Page token. A lead fetch
+    // Meta actually refuses is caught by the lead pipeline, which pauses that Page and shows the warning.
     await getSupabaseAdminClient()
       .from("meta_connections")
       .update({

@@ -216,6 +216,9 @@
 
 .section p:last-child { margin-bottom: 0; }
 .section strong { color: var(--text); }
+.section a { color: var(--primary-strong); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.section a:hover { text-decoration-thickness: 2px; }
+.section a:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 
 .stepList {
   display: grid;

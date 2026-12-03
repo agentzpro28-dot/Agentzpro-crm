@@ -14,6 +14,8 @@ const RECHECK_INTERVAL_MS = 60_000;
 // this often while the tab is visible: the warning appears mid-day and clears after the owner reconnects.
 const BACKGROUND_CHECK_MS = 5 * 60_000;
 const CONNECTION_CHANGED_EVENT = "crm:facebook-connection-changed";
+const META_DATA_ACCESS_DOC_URL = "https://developers.facebook.com/documentation/facebook-login/auth-vs-data";
+const DATA_ACCESS_DOCS_PATH = "/docs/integrations/facebook#data-access";
 
 /** Called after the owner reconnects or disconnects a Page, so the warning updates straight away. */
 export function notifyFacebookConnectionChanged(): void {
@@ -23,8 +25,8 @@ export function notifyFacebookConnectionChanged(): void {
 /**
  * Only when the long-lived access token has actually failed. The one writer of a Page's
  * 'reauthorization_required' status is schedule_meta_lead_retrieval_retry, after a lead fetch with that
- * Page's token is rejected. Connection-level flags (data-access date, permission checks) and Pages the
- * owner disconnected on purpose show nothing.
+ * Page's token is rejected. Meta's 90-day data access date alone, connection-level flags (permission
+ * checks) and Pages the owner disconnected on purpose show nothing.
  */
 export function needsFacebookReconnect(overview: ConnectionOverview): boolean {
   return overview.pages.some((page) => page.status === "reauthorization_required");
@@ -73,8 +75,12 @@ export function FacebookReconnectBanner() {
 
   return (
     <div className="mvp-reconnect-banner">
-      <Notice tone="danger" title="Long-lived access token expired. Lead retrieval is currently paused.">
-        Please immediately ask the owner to reconnect the Facebook Page.
+      <Notice tone="danger" title="Facebook data access expired. Lead retrieval is paused.">
+        This happens when Meta&apos;s 90-day data access expires or a Facebook permission is removed. Ask the
+        company owner to reconnect Facebook on the Integrations page right away.{" "}
+        <a href={META_DATA_ACCESS_DOC_URL} target="_blank" rel="noopener noreferrer">Read Meta&apos;s explanation</a>
+        {" · "}
+        <a href={DATA_ACCESS_DOCS_PATH} target="_blank" rel="noopener noreferrer">Why this happens</a>
       </Notice>
     </div>
   );
