@@ -115,7 +115,16 @@ describe("Page lead access check", () => {
     [{ scopes: ["leads_retrieval"], app_id: "another-app" }, false],
   ])("evaluates %j as %s", async (override, expected) => {
     fetchMock.mockResolvedValue(Response.json({ data: { ...validToken, ...override } }));
-    await expect(new MetaClient().hasPageLeadAccess("page-1", "page-token")).resolves.toBe(expected);
+    await expect(new MetaClient().inspectPageLeadAccess("page-1", "page-token")).resolves.toEqual({ hasLeadAccess: expected, dataAccessExpiresAt: null });
+  });
+
+  it.each([
+    [future, "2026-09-08T13:00:00.000Z"],
+    [0, null],
+    [undefined, null],
+  ])("reports Meta's data access date %s for the Page token as %s", async (dataAccessExpiresAt, expected) => {
+    fetchMock.mockResolvedValue(Response.json({ data: { ...validToken, scopes: ["leads_retrieval"], data_access_expires_at: dataAccessExpiresAt } }));
+    await expect(new MetaClient().inspectPageLeadAccess("page-1", "page-token")).resolves.toEqual({ hasLeadAccess: true, dataAccessExpiresAt: expected });
   });
 });
 

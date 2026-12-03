@@ -1,7 +1,7 @@
 import "server-only";
 
 import { AppError, isAppError } from "@/lib/server/app-error";
-import { MetaClient, MetaGraphRequestError, type RetrievedMetaLead } from "@/lib/server/meta-client";
+import { MetaClient, MetaGraphRequestError, type PageLeadAccess, type RetrievedMetaLead } from "@/lib/server/meta-client";
 import { getSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { decryptToken } from "@/lib/server/token-crypto";
 import { AdNameResolutionService } from "@/lib/server/ad-name-resolution-service";
@@ -26,6 +26,7 @@ type ClaimedWebhookEvent = {
 type WorkerPageConnection = {
   id: string;
   tenant_id: string;
+  meta_connection_id: string;
   facebook_page_id: string;
   page_access_token_encrypted: string;
   token_expires_at: string | null;
@@ -73,26 +74,70 @@ export class LeadRetrievalService {
         }
       }
     } catch (error) {
-      await this.recordFailure(event, await this.confirmObjectAccessFailure(error, pageConnection), connectionGeneration);
+      await this.recordFailure(event, await this.confirmAccessAfterRefusal(error, pageConnection, event), connectionGeneration);
     }
   }
 
   /**
-   * GraphMethodException 100/33 means either the lead is gone or the token can no longer read it.
-   * Only the second case needs the tenant to reconnect, so check the stored token before pausing the whole Page.
+   * When Meta refuses a lead, check whether the Page's access or Meta's data access has ended before the lead is
+   * left to the blind retries.
+   *
+   * Runs only for a Meta refusal: a Graph error that is neither temporary (timeout, network, 429, 5xx, throttling
+   * are retried, and the nightly job fetches them later) nor already an access error (those pause the Page anyway).
+   * Our own failures (database, crash) and a lead Meta returned but that did not match never reach Meta's access
+   * check, so they can never pause a Page.
+   *
+   * Meta documents no error code for an expired data access, so none is guessed. The stored Page token is asked
+   * about instead (debug_token), and Meta's own data access date is compared: the Page token's, or the
+   * connection's saved one. A date counts only here, after a real refusal; a date alone never warns.
+   *
+   * Pausing reuses META_REAUTHORIZATION_REQUIRED, so the Page shows the reconnect warning, the nightly retry skips
+   * it, and its leads are fetched again when the owner reconnects.
    */
-  private async confirmObjectAccessFailure(error: unknown, pageConnection: WorkerPageConnection | null): Promise<unknown> {
-    if (!(error instanceof MetaGraphRequestError) || !error.isObjectAccessDenied || !pageConnection) {
+  private async confirmAccessAfterRefusal(error: unknown, pageConnection: WorkerPageConnection | null, event: ClaimedWebhookEvent): Promise<unknown> {
+    if (!(error instanceof MetaGraphRequestError) || error.retryable || error.requiresReauthorization || !pageConnection) {
       return error;
     }
+
+    let access: PageLeadAccess;
     try {
-      const hasAccess = await this.metaClient.hasPageLeadAccess(pageConnection.facebook_page_id, decryptToken(pageConnection.page_access_token_encrypted));
-      return hasAccess
-        ? new AppError("Facebook lead is no longer available.", { status: 404, code: "META_LEAD_NOT_AVAILABLE" })
-        : new AppError("Facebook Page authorization is required.", { status: 403, code: "META_REAUTHORIZATION_REQUIRED" });
+      access = await this.metaClient.inspectPageLeadAccess(pageConnection.facebook_page_id, decryptToken(pageConnection.page_access_token_encrypted));
     } catch {
-      return new AppError("Facebook could not complete the request.", { status: 502, code: "META_TEMPORARY_FAILURE", retryable: true });
+      logAccessCheck("check_failed", error, event);
+      // Unchanged: an unconfirmed 100/33 is retried rather than read as a deleted lead; any other refusal keeps
+      // its own error and is checked again on its next try.
+      return error.isObjectAccessDenied
+        ? new AppError(withMetaError("Facebook could not complete the request.", error), { status: 502, code: "META_TEMPORARY_FAILURE", retryable: true })
+        : error;
     }
+
+    if (!access.hasLeadAccess) {
+      logAccessCheck("access_lost", error, event);
+      return new AppError(withMetaError("Facebook Page access was lost.", error), { status: 403, code: "META_REAUTHORIZATION_REQUIRED" });
+    }
+    if (hasPassed(access.dataAccessExpiresAt) || hasPassed(await this.loadConnectionDataAccessExpiry(pageConnection))) {
+      logAccessCheck("data_access_expired", error, event);
+      return new AppError(withMetaError("Facebook data access expired.", error), { status: 403, code: "META_REAUTHORIZATION_REQUIRED" });
+    }
+
+    logAccessCheck("access_ok", error, event);
+    // Access is intact, so a 100/33 means the lead itself is gone; any other refusal is a real non-access problem.
+    return error.isObjectAccessDenied
+      ? new AppError(withMetaError("Facebook lead is no longer available.", error), { status: 404, code: "META_LEAD_NOT_AVAILABLE" })
+      : error;
+  }
+
+  /** Meta's data access date saved for the Page's connection (refreshed by the daily token check), or null. */
+  private async loadConnectionDataAccessExpiry(pageConnection: WorkerPageConnection): Promise<string | null> {
+    const { data, error } = await getSupabaseAdminClient()
+      .from("meta_connections")
+      .select("data_access_expires_at")
+      .eq("id", pageConnection.meta_connection_id)
+      .eq("tenant_id", pageConnection.tenant_id)
+      .maybeSingle();
+    // An unreadable date is treated as unknown, never as expired: only Meta's own date may pause a Page.
+    if (error || !data) return null;
+    return (data as { data_access_expires_at: string | null }).data_access_expires_at ?? null;
   }
 
   private async claimEvent(eventId: string): Promise<ClaimedWebhookEvent | null> {
@@ -106,7 +151,7 @@ export class LeadRetrievalService {
   private async loadPageConnection(event: ClaimedWebhookEvent): Promise<WorkerPageConnection> {
     const { data, error } = await getSupabaseAdminClient()
       .from("facebook_pages")
-      .select("id,tenant_id,facebook_page_id,page_access_token_encrypted,token_expires_at,connection_status,token_status,connection_generation")
+      .select("id,tenant_id,meta_connection_id,facebook_page_id,page_access_token_encrypted,token_expires_at,connection_status,token_status,connection_generation")
       .eq("id", event.facebook_page_record_id)
       .eq("tenant_id", event.tenant_id)
       .maybeSingle();
@@ -194,11 +239,35 @@ function validAdId(value: string | null | undefined): boolean {
   return typeof value === "string" && !!value.trim() && !/^0+$/.test(value.trim());
 }
 
+function hasPassed(timestamp: string | null): boolean {
+  if (timestamp == null) return false;
+  const at = new Date(timestamp).getTime();
+  return Number.isFinite(at) && at <= Date.now();
+}
+
+/** Adds Meta's own error code/subcode to a saved message, so a failed lead shows exactly what Meta answered. */
+function withMetaError(message: string, error: MetaGraphRequestError): string {
+  if (error.graphErrorCode === null) return message;
+  const metaError = error.graphErrorSubcode === null ? `${error.graphErrorCode}` : `${error.graphErrorCode}/${error.graphErrorSubcode}`;
+  return `${message.replace(/\.$/, "")} (Meta error ${metaError}).`;
+}
+
+function logAccessCheck(verdict: "access_lost" | "data_access_expired" | "access_ok" | "check_failed", error: MetaGraphRequestError, event: ClaimedWebhookEvent): void {
+  console.error(JSON.stringify({
+    operation: "lead_retrieval_access_check",
+    verdict,
+    graphErrorCode: error.graphErrorCode,
+    graphErrorSubcode: error.graphErrorSubcode,
+    tenantId: event.tenant_id,
+    eventId: event.id,
+  }));
+}
+
 function classifyFailure(error: unknown): { code: string; message: string; requiresReauthorization: boolean; forceDeadLetter: boolean } {
   if (error instanceof MetaGraphRequestError) {
     return {
       code: error.requiresReauthorization ? "META_REAUTHORIZATION_REQUIRED" : error.code,
-      message: error.message,
+      message: withMetaError(error.message, error),
       requiresReauthorization: error.requiresReauthorization,
       forceDeadLetter: !error.retryable,
     };
