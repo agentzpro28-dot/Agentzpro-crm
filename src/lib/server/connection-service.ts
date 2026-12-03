@@ -585,26 +585,19 @@ function toSafeEligiblePage(page: EligibleMetaPage): SafeEligiblePage {
 /**
  * Derived at read time rather than written back, so the row is never stale and no background job is needed.
  *
- * Data access runs on a second, independent clock from token expiry. Per
- * https://developers.facebook.com/documentation/facebook-login/auth-vs-data: "The expiration period for
- * data access is 90 days, based on when the user was last active. When this 90-day period expires, the
- * user can still access your app — that is, they are still authenticated — but your app can't access
- * their data. To regain data access, your app must ask the user to re-authorize your app's permissions."
- *
- * That page lists the permissions which never expire, and `leads_retrieval` is NOT among them. So once
- * data access lapses, lead retrieval stops even though the User token itself is still valid and
- * unexpired. Reading only user_token_expires_at left the connection showing a green "Active" badge while
- * it had silently stopped delivering leads — the single worst failure mode for a lead CRM.
+ * Only the User token's own expiry counts here. Meta's data access date (data_access_expires_at, see
+ * https://developers.facebook.com/documentation/facebook-login/auth-vs-data) is stored for reference but
+ * never turns a connection into "Reauthorization required" on its own: Meta does not say that date stops
+ * lead retrieval, and leads are fetched with the Page token. When Meta actually refuses a lead fetch, the
+ * lead pipeline marks that Page 'reauthorization_required' and the warning banner shows on every page.
  */
 function getEffectiveConnectionStatus(
-  connection: Pick<ConnectionRow, "connection_status" | "user_token_expires_at" | "data_access_expires_at">,
+  connection: Pick<ConnectionRow, "connection_status" | "user_token_expires_at">,
 ): ConnectionRow["connection_status"] {
   if (connection.connection_status !== "active") {
     return connection.connection_status;
   }
-  return hasElapsed(connection.user_token_expires_at) || hasElapsed(connection.data_access_expires_at)
-    ? "reauthorization_required"
-    : "active";
+  return hasElapsed(connection.user_token_expires_at) ? "reauthorization_required" : "active";
 }
 
 function hasElapsed(timestamp: string | null): boolean {

@@ -53,13 +53,43 @@ export default function FacebookDocsPage() {
         </ol>
       </section>
 
+      <section className={styles.section} id="data-access">
+        <h2>Keep receiving leads: Meta&apos;s 90-day data access</h2>
+        <p>
+          Meta gives AgentzPro access to your Facebook account&apos;s data for 90 days from when your account was
+          last active. In Meta&apos;s words: &ldquo;The expiration period for data access is 90 days, based on when
+          the user was last active. When this 90-day period expires, the user can still access your app — that is,
+          they are still authenticated — but your app can&apos;t access their data.&rdquo;
+        </p>
+        <p>
+          Data access expires only if your account is not active for more than 90 days, for example when no Graph
+          API calls or other activity reach your account in that time. When it expires, Meta pauses lead retrieval,
+          and that is why new leads stop arriving in AgentzPro.
+        </p>
+        <p>
+          <strong>To keep receiving leads, keep your account active and receiving leads within every 90-day
+          window.</strong>
+        </p>
+        <p>
+          If Meta pauses it, AgentzPro shows a red warning at the top of every page. The company owner reconnects
+          Facebook on the Integrations page. Leads that could not be fetched meanwhile are then fetched
+          automatically, and nothing already received is changed.
+        </p>
+        <p>
+          Meta&apos;s official guide:{" "}
+          <a href="https://developers.facebook.com/documentation/facebook-login/auth-vs-data" target="_blank" rel="noopener noreferrer">
+            Authentication versus data access
+          </a>
+        </p>
+      </section>
+
       <section className={styles.section}>
         <h2>Connection status</h2>
         <table className={styles.table}>
           <thead><tr><th>Status</th><th>What it means</th></tr></thead>
           <tbody>
             <tr><td>Active</td><td>Leads are arriving normally.</td></tr>
-            <tr><td>Reauthorization required</td><td>Facebook authorization needs to be renewed. Reconnect so your Pages and ad names keep loading.</td></tr>
+            <tr><td>Reauthorization required</td><td>Meta paused AgentzPro&apos;s access to your account (for example, data access expired or a permission was removed). The owner reconnects Facebook on the Integrations page.</td></tr>
             <tr><td>Disconnected</td><td>No Page is connected.</td></tr>
             <tr><td>Not connected</td><td>Facebook has never been connected for this company.</td></tr>
           </tbody>

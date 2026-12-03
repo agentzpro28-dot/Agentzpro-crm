@@ -2085,6 +2085,9 @@ button.mvp-user-menu__item:focus-visible { background: var(--surface-muted); }
 .mvp-main { min-width: 0; padding: 32px clamp(20px, 4vw, 52px); }
 /* Facebook token-expired warning above every CRM page. */
 .mvp-reconnect-banner { margin-bottom: 20px; }
+.mvp-reconnect-banner a { color: var(--danger); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.mvp-reconnect-banner a:hover { text-decoration-thickness: 2px; }
+.mvp-reconnect-banner a:focus-visible { outline: 2px solid var(--danger); outline-offset: 2px; border-radius: 4px; }
 
 .sidebar-collapse-btn {
   position: absolute;

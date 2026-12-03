@@ -14,8 +14,8 @@ const overview = (patch: Partial<ConnectionOverview> = {}): ConnectionOverview =
   canManage: true,
   ...patch,
 });
-const TITLE = "Long-lived access token expired. Lead retrieval is currently paused.";
-const BODY = "Please immediately ask the owner to reconnect the Facebook Page.";
+const TITLE = "Facebook data access expired. Lead retrieval is paused.";
+const BODY = /This happens when Meta's 90-day data access expires or a Facebook permission is removed\. Ask the company owner to reconnect Facebook on the Integrations page right away\./;
 
 beforeEach(() => {
   mocks.pathname = "/leads";
@@ -45,7 +45,12 @@ describe("FacebookReconnectBanner", () => {
     render(<FacebookReconnectBanner />);
     expect(await screen.findByText(TITLE)).toBeInTheDocument();
     expect(screen.getByText(BODY)).toBeInTheDocument();
-    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    const metaLink = screen.getByRole("link", { name: "Read Meta's explanation" });
+    expect(metaLink).toHaveAttribute("href", "https://developers.facebook.com/documentation/facebook-login/auth-vs-data");
+    expect(metaLink).toHaveAttribute("target", "_blank");
+    expect(metaLink).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByRole("link", { name: "Why this happens" })).toHaveAttribute("href", "/docs/integrations/facebook#data-access");
+    expect(screen.getAllByRole("link")).toHaveLength(2);
   });
 
   it("shows nothing while Facebook is healthy", async () => {

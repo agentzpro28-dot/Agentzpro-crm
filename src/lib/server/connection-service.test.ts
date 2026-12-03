@@ -360,17 +360,15 @@ describe("getOverview connection status", () => {
   });
 
   it.each([
-    ["null", null, "active"],
-    ["in the future", "2026-09-11T12:00:00.001Z", "active"],
-    ["in the past", "2026-09-11T11:59:59.999Z", "reauthorization_required"],
-    ["exactly now", now.toISOString(), "reauthorization_required"],
-  ])("derives an active connection whose data access expiry is %s as %s", async (_label, dataAccessExpiresAt, expected) => {
-    // Data access is a second clock, independent of token expiry: per Meta's auth-vs-data guide it lapses
-    // 90 days after the person was last active, and leads_retrieval is not a never-expiring permission.
-    // The user token here is still valid and unexpired, which is exactly the case that used to show a
-    // green "Active" badge on a connection that had silently stopped delivering leads.
+    ["null", null],
+    ["in the future", "2026-09-11T12:00:00.001Z"],
+    ["in the past", "2026-09-11T11:59:59.999Z"],
+    ["exactly now", now.toISOString()],
+  ])("keeps an active connection active when Meta's data access date is %s", async (_label, dataAccessExpiresAt) => {
+    // Meta's 90-day data access date alone never shows "Reauthorization required": Meta does not say it
+    // stops lead retrieval. A lead fetch Meta actually refuses pauses the Page and shows the warning instead.
     mockConnections([{ connection_status: "active", user_token_expires_at: null, data_access_expires_at: dataAccessExpiresAt }]);
-    await expect(new ConnectionService().getOverview()).resolves.toMatchObject({ connectionStatus: expected });
+    await expect(new ConnectionService().getOverview()).resolves.toMatchObject({ connectionStatus: "active" });
   });
 
   it("leaves a disconnected connection disconnected even when its token has expired", async () => {
