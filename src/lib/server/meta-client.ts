@@ -243,13 +243,14 @@ export type ValidatedMetaToken = {
   dataAccessExpiresAt: string | null;
 };
 
-/** Health verdict for a stored User access token. `invalid` covers revoked, expired, and wrong-app tokens. */
+/** What one debug_token read says about a stored Page token after Meta refuses a lead. */
 export type PageLeadAccess = {
   hasLeadAccess: boolean;
   /** Meta's data access date for the Page token, or null when Meta returns none. */
   dataAccessExpiresAt: string | null;
 };
 
+/** Health verdict for a stored User access token. `invalid` covers revoked, expired, and wrong-app tokens. */
 export type InspectedUserToken =
   | { status: "invalid" }
   | ({ status: "active" } & ValidatedMetaToken)
