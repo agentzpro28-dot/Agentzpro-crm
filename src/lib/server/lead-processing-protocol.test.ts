@@ -11,12 +11,16 @@ vi.mock("@/lib/server/token-crypto", () => ({ decryptToken: mocks.decrypt }));
 const event = { id: "event", claim_token: "attempt-b", tenant_id: "tenant", facebook_page_record_id: "page-row",
   facebook_page_id: "page", leadgen_id: "lead", form_id: "form", ad_id: null,
   lead_created_time: "2026-09-08T00:00:00.000Z", retrieval_attempt_count: 2 };
-const page = { id: "page-row", tenant_id: "tenant", facebook_page_id: "page", page_access_token_encrypted: "cipher",
+const page = { id: "page-row", tenant_id: "tenant", meta_connection_id: "connection", facebook_page_id: "page", page_access_token_encrypted: "cipher",
   connection_status: "active", token_status: "active", connection_generation: "generation-a" };
 function query(data: unknown) {
   const builder = { select: vi.fn(), eq: vi.fn(), neq: vi.fn(), lte: vi.fn(), upsert: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({ data, error: null }) };
   for (const method of [builder.select, builder.eq, builder.neq, builder.lte, builder.upsert]) method.mockReturnValue(builder);
   return builder;
+}
+/** The Page row as usual, plus the connection's saved Meta data access date for the access check. */
+function withConnectionDataAccess(dataAccessExpiresAt: string | null): void {
+  mocks.from.mockImplementation((table: string) => query(table === "meta_connections" ? { data_access_expires_at: dataAccessExpiresAt } : page));
 }
 beforeEach(() => {
   vi.restoreAllMocks(); vi.resetAllMocks();
@@ -44,18 +48,108 @@ describe("lead processing RPC protocol", () => {
   it.each([
     [false, true, "META_REAUTHORIZATION_REQUIRED"],
     [true, false, "META_LEAD_NOT_AVAILABLE"],
-  ])("confirms GraphMethodException 100/33 against the token (lead access %s -> reauthorization %s)", async (hasAccess, requiresReauthorization, errorCode) => {
+  ])("confirms GraphMethodException 100/33 against the token (lead access %s -> reauthorization %s)", async (hasLeadAccess, requiresReauthorization, errorCode) => {
+    withConnectionDataAccess(null);
     vi.spyOn(MetaClient.prototype, "retrieveLead").mockRejectedValue(new MetaGraphRequestError({ status: 400, graphError: { type: "GraphMethodException", code: 100, error_subcode: 33 } }));
-    vi.spyOn(MetaClient.prototype, "hasPageLeadAccess").mockResolvedValue(hasAccess);
+    vi.spyOn(MetaClient.prototype, "inspectPageLeadAccess").mockResolvedValue({ hasLeadAccess, dataAccessExpiresAt: null });
     await new LeadRetrievalService().process("event");
-    expect(MetaClient.prototype.hasPageLeadAccess).toHaveBeenCalledWith("page", "token-a");
+    expect(MetaClient.prototype.inspectPageLeadAccess).toHaveBeenCalledWith("page", "token-a");
     expect(mocks.rpc).toHaveBeenCalledWith("schedule_meta_lead_retrieval_retry", expect.objectContaining({ p_connection_generation: "generation-a", p_requires_reauthorization: requiresReauthorization, p_error_code: errorCode, p_force_dead_letter: true }));
   });
   it("retries instead of pausing the Page when the 100/33 token check itself fails", async () => {
     vi.spyOn(MetaClient.prototype, "retrieveLead").mockRejectedValue(new MetaGraphRequestError({ status: 400, graphError: { type: "GraphMethodException", code: 100, error_subcode: 33 } }));
-    vi.spyOn(MetaClient.prototype, "hasPageLeadAccess").mockRejectedValue(new Error("network"));
+    vi.spyOn(MetaClient.prototype, "inspectPageLeadAccess").mockRejectedValue(new Error("network"));
     await new LeadRetrievalService().process("event");
     expect(mocks.rpc).toHaveBeenCalledWith("schedule_meta_lead_retrieval_retry", expect.objectContaining({ p_requires_reauthorization: false, p_force_dead_letter: false, p_error_code: "META_TEMPORARY_FAILURE" }));
+  });
+
+  describe("access check after Meta refuses a lead", () => {
+    const PAST = "2026-01-01T00:00:00.000Z";
+    const FUTURE = "2099-01-01T00:00:00.000Z";
+    // A refusal Meta documents no access meaning for: not temporary and not an access code.
+    const refusal = () => new MetaGraphRequestError({ status: 400, graphError: { type: "OAuthException", code: 100, error_subcode: 12345 } });
+
+    it.each([
+      ["access lost", { hasLeadAccess: false, dataAccessExpiresAt: null }, null, "Facebook Page access was lost (Meta error 100/12345)."],
+      ["the connection's saved data access date passed", { hasLeadAccess: true, dataAccessExpiresAt: null }, PAST, "Facebook data access expired (Meta error 100/12345)."],
+      ["the Page token's data access date passed", { hasLeadAccess: true, dataAccessExpiresAt: PAST }, FUTURE, "Facebook data access expired (Meta error 100/12345)."],
+    ])("pauses the Page for the reconnect warning when %s", async (_label, access, savedDate, message) => {
+      withConnectionDataAccess(savedDate);
+      vi.spyOn(MetaClient.prototype, "retrieveLead").mockRejectedValue(refusal());
+      vi.spyOn(MetaClient.prototype, "inspectPageLeadAccess").mockResolvedValue(access);
+      await new LeadRetrievalService().process("event");
+      expect(MetaClient.prototype.inspectPageLeadAccess).toHaveBeenCalledWith("page", "token-a");
+      expect(mocks.rpc).toHaveBeenCalledWith("schedule_meta_lead_retrieval_retry", expect.objectContaining({
+        p_connection_generation: "generation-a", p_requires_reauthorization: true, p_error_code: "META_REAUTHORIZATION_REQUIRED", p_error_message: message, p_force_dead_letter: true,
+      }));
+    });
+
+    it("keeps Meta's own error, without pausing, when access is intact and no data access date has passed", async () => {
+      withConnectionDataAccess(FUTURE);
+      vi.spyOn(MetaClient.prototype, "retrieveLead").mockRejectedValue(refusal());
+      vi.spyOn(MetaClient.prototype, "inspectPageLeadAccess").mockResolvedValue({ hasLeadAccess: true, dataAccessExpiresAt: FUTURE });
+      await new LeadRetrievalService().process("event");
+      expect(mocks.rpc).toHaveBeenCalledWith("schedule_meta_lead_retrieval_retry", expect.objectContaining({
+        p_requires_reauthorization: false, p_error_code: "META_REQUEST_REJECTED", p_error_message: "Facebook rejected the request (Meta error 100/12345).",
+      }));
+    });
+
+    it("keeps Meta's own error, without pausing, when the access check itself fails", async () => {
+      withConnectionDataAccess(PAST);
+      vi.spyOn(MetaClient.prototype, "retrieveLead").mockRejectedValue(refusal());
+      vi.spyOn(MetaClient.prototype, "inspectPageLeadAccess").mockRejectedValue(new Error("network"));
+      await new LeadRetrievalService().process("event");
+      expect(mocks.rpc).toHaveBeenCalledWith("schedule_meta_lead_retrieval_retry", expect.objectContaining({ p_requires_reauthorization: false, p_error_code: "META_REQUEST_REJECTED" }));
+    });
+
+    it.each([
+      ["a timeout or network failure", () => new MetaGraphRequestError({ status: 503 })],
+      ["Meta busy (429)", () => new MetaGraphRequestError({ status: 429, graphError: { code: 4 } })],
+      ["a Meta server error (500)", () => new MetaGraphRequestError({ status: 500, graphError: { code: 2, is_transient: true } })],
+      ["Meta throttling", () => new MetaGraphRequestError({ status: 400, graphError: { code: 613 } })],
+    ])("never checks access, pauses or warns for %s, even on the last try", async (_label, makeError) => {
+      withConnectionDataAccess(PAST);
+      const inspect = vi.spyOn(MetaClient.prototype, "inspectPageLeadAccess");
+      for (const attempts of [2, 6]) {
+        mocks.rpc.mockImplementation(async (name: string) => ({ data: name === "claim_meta_webhook_notification_event" ? { ...event, retrieval_attempt_count: attempts } : true, error: null }));
+        vi.spyOn(MetaClient.prototype, "retrieveLead").mockRejectedValue(makeError());
+        await new LeadRetrievalService().process("event");
+        expect(mocks.rpc).toHaveBeenLastCalledWith("schedule_meta_lead_retrieval_retry", expect.objectContaining({
+          p_requires_reauthorization: false, p_error_code: "META_TEMPORARY_FAILURE", p_force_dead_letter: attempts >= 6,
+        }));
+      }
+      expect(inspect).not.toHaveBeenCalled();
+    });
+
+    it("does not run the extra check for an access error Meta already names (190)", async () => {
+      const inspect = vi.spyOn(MetaClient.prototype, "inspectPageLeadAccess");
+      vi.spyOn(MetaClient.prototype, "retrieveLead").mockRejectedValue(new MetaGraphRequestError({ status: 400, graphError: { type: "OAuthException", code: 190 } }));
+      await new LeadRetrievalService().process("event");
+      expect(inspect).not.toHaveBeenCalled();
+      expect(mocks.rpc).toHaveBeenCalledWith("schedule_meta_lead_retrieval_retry", expect.objectContaining({ p_requires_reauthorization: true, p_error_message: "Facebook rejected the request (Meta error 190)." }));
+    });
+
+    it("never checks access or pauses the Page for our own save failure on the last try", async () => {
+      withConnectionDataAccess(PAST);
+      const inspect = vi.spyOn(MetaClient.prototype, "inspectPageLeadAccess");
+      vi.spyOn(MetaClient.prototype, "retrieveLead").mockResolvedValue({ id: "lead", form_id: "form", created_time: event.lead_created_time, field_data: [], rawPayload: {} });
+      mocks.rpc.mockImplementation(async (name: string) => ({
+        data: name === "claim_meta_webhook_notification_event" ? { ...event, retrieval_attempt_count: 6 } : name === "complete_meta_lead_retrieval_event" ? null : true,
+        error: name === "complete_meta_lead_retrieval_event" ? { message: "database down" } : null,
+      }));
+      await new LeadRetrievalService().process("event");
+      expect(inspect).not.toHaveBeenCalled();
+      expect(mocks.rpc).toHaveBeenCalledWith("schedule_meta_lead_retrieval_retry", expect.objectContaining({ p_requires_reauthorization: false, p_error_code: "LEAD_RETRIEVAL_UNEXPECTED_FAILURE", p_force_dead_letter: true }));
+    });
+
+    it("never checks access when Meta returned a lead that did not match", async () => {
+      withConnectionDataAccess(PAST);
+      const inspect = vi.spyOn(MetaClient.prototype, "inspectPageLeadAccess");
+      vi.spyOn(MetaClient.prototype, "retrieveLead").mockResolvedValue({ id: "other-lead", form_id: "form", created_time: event.lead_created_time, field_data: [], rawPayload: {} });
+      await new LeadRetrievalService().process("event");
+      expect(inspect).not.toHaveBeenCalled();
+      expect(mocks.rpc).toHaveBeenCalledWith("schedule_meta_lead_retrieval_retry", expect.objectContaining({ p_requires_reauthorization: false, p_error_code: "META_LEAD_RESPONSE_MISMATCH" }));
+    });
   });
   it("does not invalidate a token when the Page is already disconnected", async () => {
     mocks.from.mockReturnValue(query({ ...page, connection_status: "disconnected" }));

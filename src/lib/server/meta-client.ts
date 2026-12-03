@@ -243,6 +243,13 @@ export type ValidatedMetaToken = {
   dataAccessExpiresAt: string | null;
 };
 
+/** What one debug_token read says about a stored Page token after Meta refuses a lead. */
+export type PageLeadAccess = {
+  hasLeadAccess: boolean;
+  /** Meta's data access date for the Page token, or null when Meta returns none. */
+  dataAccessExpiresAt: string | null;
+};
+
 /** Health verdict for a stored User access token. `invalid` covers revoked, expired, and wrong-app tokens. */
 export type InspectedUserToken =
   | { status: "invalid" }
@@ -291,18 +298,25 @@ export class MetaClient {
     return { tokenExpiresAt, lastVerifiedAt: new Date().toISOString() };
   }
 
-  /** Confirms a stored Page token is still valid for this app and Page and still carries leads_retrieval. */
-  public async hasPageLeadAccess(facebookPageId: string, pageAccessToken: string): Promise<boolean> {
+  /**
+   * One debug_token read of a stored Page token, used after Meta refuses a lead. It reports whether the token is
+   * still valid for this app and Page and still carries leads_retrieval, and Meta's data access date for the
+   * token (null when Meta returns none).
+   */
+  public async inspectPageLeadAccess(facebookPageId: string, pageAccessToken: string): Promise<PageLeadAccess> {
     const environment = getMetaEnv();
     const response = await this.request<DebugTokenResponse>("/debug_token", {
       input_token: pageAccessToken,
       access_token: `${environment.META_APP_ID}|${environment.META_APP_SECRET}`,
     });
     const token = response.data;
-    return token?.is_valid === true
-      && token.app_id === environment.META_APP_ID
-      && token.profile_id === facebookPageId
-      && (token.scopes ?? []).includes("leads_retrieval");
+    return {
+      hasLeadAccess: token?.is_valid === true
+        && token.app_id === environment.META_APP_ID
+        && token.profile_id === facebookPageId
+        && (token.scopes ?? []).includes("leads_retrieval"),
+      dataAccessExpiresAt: toTimestamp(token?.data_access_expires_at),
+    };
   }
 
   /**
