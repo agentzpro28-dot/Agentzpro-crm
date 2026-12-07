@@ -128,6 +128,15 @@ describe("requireCrmAccess", () => {
     expect(resolveLoginState).toHaveBeenLastCalledWith("user-1");
   });
 
+  it("accepts a phone app's bearer token as well as the web session", async () => {
+    vi.mocked(verifySession).mockResolvedValue({ userId: "user-1" });
+    vi.mocked(resolveLoginState).mockResolvedValue({ ...READY_BASE, subscriptionStatus: "trialing", trialEndsAt: future(ONE_HOUR_MS) });
+
+    await requireCrmAccess();
+
+    expect(verifySession).toHaveBeenLastCalledWith("cookie-or-bearer");
+  });
+
   it("throws ACCOUNT_INTEGRITY_ERROR (403) on a partial/contradictory record set", async () => {
     vi.mocked(verifySession).mockResolvedValue({ userId: "user-1" });
     vi.mocked(resolveLoginState).mockResolvedValue({ status: "integrity_error", reason: "TENANT_MISSING" });
@@ -188,6 +197,15 @@ describe("billing access", () => {
 
     await requireBillingOwner();
     expect(resolveLoginState).toHaveBeenLastCalledWith("owner-a");
+  });
+
+  it("keeps billing on the web session only, never a bearer token", async () => {
+    vi.mocked(verifySession).mockResolvedValue({ userId: "owner-a" });
+    vi.mocked(resolveLoginState).mockResolvedValue({ ...READY_BASE, subscriptionStatus: "trialing", trialEndsAt: future(ONE_HOUR_MS) });
+
+    await requireBillingMember();
+
+    expect(verifySession).toHaveBeenLastCalledWith();
   });
 
   it("refuses a removed person or a missing session", async () => {

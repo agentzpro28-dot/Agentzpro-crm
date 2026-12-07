@@ -69,7 +69,8 @@ export function evaluateCrmAccess(state: LoginState): boolean {
  * cannot accidentally ignore a denial.
  */
 export async function requireCrmAccess(): Promise<CrmAccessGranted> {
-  const session = await verifySession();
+  // The CRM routes also accept a phone app's bearer token; billing (below) stays on the web session only.
+  const session = await verifySession("cookie-or-bearer");
   if (!session) {
     throw new AppError("Authentication is required.", { status: 401, code: "UNAUTHENTICATED" });
   }
