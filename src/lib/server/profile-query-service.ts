@@ -1,8 +1,9 @@
 import "server-only";
 
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { AppError } from "@/lib/server/app-error";
 import { requireCrmAccess } from "@/lib/server/auth/access";
-import { createAuthClient } from "@/lib/server/auth/supabase-auth-client";
+import { createRequestUserClient } from "@/lib/server/auth/request-user-client";
 
 export interface CurrentProfileDetails {
   fullName: string;
@@ -24,21 +25,28 @@ type ProfileRow = {
  *
  * The existing CRM access resolver remains the authority for the signed-in
  * user and tenant. The profile query uses the request's authenticated
- * Supabase client, so the existing profiles_select_own RLS policy remains a
- * second boundary in addition to the explicit user_id filter.
+ * Supabase client (the web's cookie session, or the phone app's bearer
+ * token), so the existing profiles_select_own RLS policy remains a second
+ * boundary in addition to the explicit user_id filter.
  */
 export async function getCurrentProfileDetails(): Promise<CurrentProfileDetails> {
   const access = await requireCrmAccess();
-  const supabase = await createAuthClient();
+  const { supabase, bearerToken } = await createRequestUserClient();
 
   const [userResult, profileResult] = await Promise.all([
-    supabase.auth.getUser(),
+    // The web reads the user from its cookie session; the phone's token is checked by Supabase Auth itself.
+    bearerToken === null ? supabase.auth.getUser() : supabase.auth.getUser(bearerToken),
     supabase
       .from("profiles")
       .select("user_id,full_name,phone_number,professional_role")
       .eq("user_id", access.userId)
       .maybeSingle(),
   ]);
+
+  // Phone app only: Supabase Auth being unreachable is "try again", never "signed out" (as in verifySession).
+  if (bearerToken !== null && isAuthRetryableFetchError(userResult.error)) {
+    throw new AppError("Sign-in could not be checked right now.", { status: 503, code: "AUTH_UNAVAILABLE", retryable: true });
+  }
 
   const authenticatedUser = userResult.data.user;
   if (userResult.error || !authenticatedUser || authenticatedUser.id !== access.userId) {
