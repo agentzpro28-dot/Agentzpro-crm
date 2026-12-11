@@ -14,10 +14,21 @@ export interface AuthenticatedSession {
 /**
  * Where a session may come from. "cookie" (the default) is the web app's session cookie and nothing else.
  * "cookie-or-bearer" also accepts a phone app's `Authorization: Bearer <access token>`. Only the CRM access
- * check asks for it: login, onboarding, billing and profile still read and write through the cookie-bound
- * client, so a token alone must keep getting a 401 from them.
+ * check asks for it. Profile also works with the phone's token: after that check it queries through
+ * createRequestUserClient (request-user-client.ts), which sends the same token to the database. Login,
+ * onboarding and billing still read and write through the cookie-bound client only, so a token alone must
+ * keep getting a 401 from them.
  */
 export type SessionSource = "cookie" | "cookie-or-bearer";
+
+/**
+ * The phone app's token as this request sends it.
+ * - "none": no Authorization header, or a scheme other than Bearer (e.g. Basic added by a proxy): the web session applies.
+ * - "malformed": a Bearer header that is not a well-formed Supabase access token. It is refused, never replaced by the
+ *   cookie session.
+ * - "token": a well-formed token (its signature is checked by verifySession, not here).
+ */
+export type RequestBearer = { kind: "none" } | { kind: "malformed" } | { kind: "token"; token: string };
 
 /** A Supabase access token is about 1 KB; a value this long is not one. */
 const MAX_AUTHORIZATION_LENGTH = 8192;
@@ -41,11 +52,9 @@ const LOCALLY_VERIFIED_ALGORITHMS = new Set(["ES256", "RS256"]);
  */
 export const verifySession = cache(async (source: SessionSource = "cookie"): Promise<AuthenticatedSession | null> => {
   if (source === "cookie-or-bearer") {
-    const authorization = (await headers()).get("authorization");
-    // Only the Bearer scheme is ours; any other (e.g. Basic added by a proxy) leaves the web session as it is.
-    if (authorization !== null && BEARER_SCHEME.test(authorization)) {
-      return verifyBearerToken(authorization);
-    }
+    const bearer = await readRequestBearer();
+    if (bearer.kind === "malformed") return null;
+    if (bearer.kind === "token") return verifyBearerToken(bearer.token);
   }
 
   const supabase = await createAuthClient();
@@ -59,11 +68,22 @@ export const verifySession = cache(async (source: SessionSource = "cookie"): Pro
 });
 
 /**
- * A request that names a Bearer token is judged on that token alone: a malformed or invalid one is refused, never
- * replaced by a cookie session. Shapes getClaims would throw on (a 500) or check over the network are refused here
- * first. Supabase being unreachable is a 503, so a phone app does not sign its user out during an outage.
+ * Reads the request's Bearer token. verifySession and createRequestUserClient both read it here, so the access check
+ * and the database client always make the same Bearer-or-cookie choice and act for the same person.
  */
-async function verifyBearerToken(authorization: string): Promise<AuthenticatedSession | null> {
+export async function readRequestBearer(): Promise<RequestBearer> {
+  const authorization = (await headers()).get("authorization");
+  // Only the Bearer scheme is ours; any other (e.g. Basic added by a proxy) leaves the web session as it is.
+  if (authorization === null || !BEARER_SCHEME.test(authorization)) return { kind: "none" };
+  const token = parseBearerToken(authorization);
+  return token === null ? { kind: "malformed" } : { kind: "token", token };
+}
+
+/**
+ * The compact token from a Bearer header, or null when it is not a well-formed Supabase access token. Shapes
+ * getClaims would throw on (a 500) or check over the network are refused here, before Supabase is called.
+ */
+function parseBearerToken(authorization: string): string | null {
   if (authorization.length > MAX_AUTHORIZATION_LENGTH) return null;
   const match = BEARER_TOKEN.exec(authorization);
   if (!match) return null;
@@ -74,9 +94,18 @@ async function verifyBearerToken(authorization: string): Promise<AuthenticatedSe
   if (typeof header.alg !== "string" || !LOCALLY_VERIFIED_ALGORITHMS.has(header.alg)) return null;
   if (typeof header.kid !== "string" || header.kid === "") return null;
 
+  return `${encodedHeader}.${encodedPayload}.${encodedSignature}`;
+}
+
+/**
+ * A request that names a Bearer token is judged on that token alone: a malformed or invalid one is refused, never
+ * replaced by a cookie session. Supabase being unreachable is a 503, so a phone app does not sign its user out during
+ * an outage.
+ */
+async function verifyBearerToken(token: string): Promise<AuthenticatedSession | null> {
   let result: Awaited<ReturnType<SupabaseClient["auth"]["getClaims"]>>;
   try {
-    result = await getTokenVerifier().auth.getClaims(`${encodedHeader}.${encodedPayload}.${encodedSignature}`);
+    result = await getTokenVerifier().auth.getClaims(token);
   } catch {
     // Never log the token itself.
     console.error(JSON.stringify({ operation: "bearer_auth", reason: "VERIFY_THREW" }));

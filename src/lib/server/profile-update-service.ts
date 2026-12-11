@@ -4,7 +4,7 @@ import { z } from "zod";
 import { validateAccountField, parseIndianMobile, type AccountDetailsErrors } from "@/lib/account-details";
 import { AppError } from "@/lib/server/app-error";
 import { requireCrmAccess } from "@/lib/server/auth/access";
-import { createAuthClient } from "@/lib/server/auth/supabase-auth-client";
+import { createRequestUserClient } from "@/lib/server/auth/request-user-client";
 import { getCurrentProfileDetails, type CurrentProfileDetails } from "@/lib/server/profile-query-service";
 
 /**
@@ -29,9 +29,10 @@ export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
  * Updates the signed-in person's own name, phone and/or professional role, using the same rules as
  * account creation, then returns the refreshed five Profile values.
  *
- * The write uses the request's authenticated Supabase client, so the existing profiles_update_own
- * RLS policy and the column-level update grant (full_name, phone_number, professional_role) remain
- * the database boundary in addition to the explicit user_id filter.
+ * The write uses the request's authenticated Supabase client (the web's cookie session, or the phone
+ * app's bearer token), so the existing profiles_update_own RLS policy and the column-level update grant
+ * (full_name, phone_number, professional_role) remain the database boundary in addition to the explicit
+ * user_id filter.
  */
 export async function updateCurrentProfile(input: unknown): Promise<CurrentProfileDetails> {
   const parsed = profileUpdateSchema.safeParse(input);
@@ -68,7 +69,7 @@ export async function updateCurrentProfile(input: unknown): Promise<CurrentProfi
   }
 
   const access = await requireCrmAccess();
-  const supabase = await createAuthClient();
+  const { supabase } = await createRequestUserClient();
   const { data, error } = await supabase
     .from("profiles")
     .update(changes)

@@ -32,7 +32,7 @@ vi.mock("@supabase/supabase-js", async (importOriginal) => ({
   createClient: mocks.createClient,
 }));
 
-const { verifySession } = await import("@/lib/server/auth/session");
+const { verifySession, readRequestBearer } = await import("@/lib/server/auth/session");
 
 const APP_USER = "11111111-1111-4111-8111-111111111111";
 const COOKIE_USER = "22222222-2222-4222-8222-222222222222";
@@ -193,5 +193,32 @@ describe('verifySession("cookie-or-bearer")', () => {
     expect(mocks.createClient).toHaveBeenCalledWith("https://project.supabase.co", "publishable-key-for-tests", {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
     });
+  });
+});
+
+describe("readRequestBearer (shared with the Profile database client)", () => {
+  it('is "none" when no Authorization header is sent (the web)', async () => {
+    await expect(readRequestBearer()).resolves.toEqual({ kind: "none" });
+  });
+
+  it('is "none" for a scheme other than Bearer', async () => {
+    mocks.authorization = "Basic dXNlcjpwYXNz";
+
+    await expect(readRequestBearer()).resolves.toEqual({ kind: "none" });
+  });
+
+  it("returns exactly the token of a well-formed Bearer header, without calling Supabase", async () => {
+    const accessToken = token();
+    mocks.authorization = `Bearer ${accessToken}`;
+
+    await expect(readRequestBearer()).resolves.toEqual({ kind: "token", token: accessToken });
+    expect(mocks.tokenGetClaims).not.toHaveBeenCalled();
+    expect(mocks.cookieGetClaims).not.toHaveBeenCalled();
+  });
+
+  it('is "malformed" for a Bearer header that is not a well-formed access token', async () => {
+    mocks.authorization = `Bearer ${token({ alg: "HS256", kid: "key-1" })}`;
+
+    await expect(readRequestBearer()).resolves.toEqual({ kind: "malformed" });
   });
 });
