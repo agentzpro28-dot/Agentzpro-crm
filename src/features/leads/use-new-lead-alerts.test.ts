@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NEW_LEAD_ALERT_POLL_MS, PRESENCE_CHANNEL, PRESENCE_WAIT_MS, newLeadAlertText, useNewLeadAlerts } from "@/features/leads/use-new-lead-alerts";
+import { NEW_LEAD_ALERT_POLL_MS, PRESENCE_CHANNEL, PRESENCE_WAIT_MS, useNewLeadAlerts } from "@/features/leads/use-new-lead-alerts";
+import { newLeadAlertText } from "@/features/leads/new-lead-alert-text";
 import { LEADS_CHANGED_EVENT, SHOW_NEW_LEADS_EVENT } from "@/lib/live-events";
 
 /** A shown pop-up as the service worker registration keeps it. */

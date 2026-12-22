@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/queues/tasks/reminders/route";
 
 const SECRET = "s".repeat(40);
-const mocks = vi.hoisted(() => ({ verify: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ verify: vi.fn(), rpc: vi.fn(), web: vi.fn(), phone: vi.fn() }));
 vi.mock("@/lib/server/qstash-service", () => ({ verifyQstashRequest: mocks.verify }));
 vi.mock("@/lib/server/supabase-admin", () => ({ getSupabaseAdminClient: () => ({ rpc: mocks.rpc }) }));
+vi.mock("@/lib/server/push-service", () => ({ sendReminderPushes: mocks.web }));
+vi.mock("@/lib/server/mobile-push-service", () => ({ sendMobileReminderPushes: mocks.phone }));
 vi.mock("@/lib/server/env", () => ({ getAuthEnv: () => ({ SUBSCRIPTION_CRON_SECRET: SECRET }) }));
 
 const call = (headers: Record<string, string> = {}) =>
@@ -44,5 +46,13 @@ describe("task reminder worker", () => {
     mocks.verify.mockResolvedValue(true);
     expect((await call({ "x-cron-secret": "wrong" })).status).toBe(403);
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("sends the same new reminders as web push and as phone push", async () => {
+    const rows = [{ id: "n1" }];
+    mocks.rpc.mockResolvedValue({ data: rows, error: null });
+    expect((await call({ "x-cron-secret": SECRET })).status).toBe(200);
+    expect(mocks.web).toHaveBeenCalledExactlyOnceWith(rows);
+    expect(mocks.phone).toHaveBeenCalledExactlyOnceWith(rows);
   });
 });
