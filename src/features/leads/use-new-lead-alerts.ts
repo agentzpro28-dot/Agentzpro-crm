@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { newLeadAlertText } from "@/features/leads/new-lead-alert-text";
 import { timestampToMicros } from "@/lib/lead-change-signal";
 import { LEADS_CHANGED_EVENT, SHOW_NEW_LEADS_EVENT } from "@/lib/live-events";
 
@@ -26,13 +27,6 @@ export const PRESENCE_CHANNEL = "agentz:crm-presence";
 export const PRESENCE_WAIT_MS = 400;
 
 interface Arrivals { count: number; newest: { id: string; name: string; source: string; savedUs: number } | null }
-
-/** The pop-up's text: "New lead: Ravi" / "Facebook" for one lead, "3 new leads arrived" / "Latest: Ravi (Facebook)". */
-export function newLeadAlertText(count: number, newest: { name: string; source: string }): { title: string; body: string } {
-  return count === 1
-    ? { title: `New lead: ${newest.name}`, body: newest.source }
-    : { title: `${count > 99 ? "99+" : count} new leads arrived`, body: `Latest: ${newest.name} (${newest.source})` };
-}
 
 function readArrivals(value: unknown): Arrivals | null {
   const { count, newest } = (value && typeof value === "object" ? value : {}) as { count?: unknown; newest?: unknown };

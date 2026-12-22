@@ -4,6 +4,7 @@ import { AppError } from "@/lib/server/app-error";
 import { getSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import type { TenantRequestContext } from "@/lib/server/tenant-context";
 import { GOOGLE_CAMPAIGN_ID_PATTERN, LEAD_SOURCE_LABELS, LEAD_SOURCES, type LeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
+import { describeNewLead } from "@/features/leads/new-lead-alert-text";
 import { listAssignableMembers, loadProfileNames, type AssignableMember } from "@/lib/server/lead-assignment-service";
 import { EMAIL_FIELD_KEYS, NAME_FIELD_KEYS, PHONE_FIELD_KEYS } from "@/lib/server/lead-redaction";
 
@@ -155,10 +156,7 @@ export async function countLeadsSavedSince(context: TenantRequestContext, since:
   const row = (data?.[0] ?? null) as { id: unknown; lead_name: unknown; lead_source: unknown; lead_platform: unknown; created_at: unknown } | null;
   const total = count ?? (row ? 1 : 0);
   if (!row) return { count: total, newest: null };
-  const name = typeof row.lead_name === "string" && row.lead_name.trim() ? row.lead_name.trim() : "Unnamed Lead";
-  // A call-in lead is shown as the telecaller's, like the table's marker; every other lead by its platform.
-  const key = row.lead_source === "telecaller" ? "telecaller" : row.lead_platform;
-  const source = (LEAD_SOURCES as readonly unknown[]).includes(key) ? LEAD_SOURCE_LABELS[key as LeadSource] : "New lead";
+  const { name, source } = describeNewLead(row);
   // The pop-up announces only a lead saved after the last one it announced, so it needs the exact save time.
   if (typeof row.created_at !== "string") throw new AppError("New leads could not be checked.", { status: 500, code: "LEAD_QUERY_FAILED" });
   return { count: total, newest: { id: String(row.id), name, source, savedAt: row.created_at } };
