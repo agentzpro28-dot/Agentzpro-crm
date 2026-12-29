@@ -4,6 +4,7 @@ import { BellRing, Download, ListTodo, PhoneCall, Plus, Trash2, UserRound } from
 import { useCallback, useEffect, useState } from "react";
 import { LEAD_LABELS, LEAD_STATUSES, SOURCES_WITHOUT_PAGE_AD, isFinalLeadStatus, statusHighlight, type LeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
 import { AddCallInLeadDialog } from "@/features/leads/add-call-in-lead-dialog";
+import { LABEL_TONES } from "@/features/leads/label-tones";
 import { LeadDrawer } from "@/features/leads/lead-drawer";
 import { LeadActiveFilters, LeadFilterBar } from "@/features/leads/lead-filters";
 import { RowDropdown } from "@/features/leads/row-dropdown";
@@ -241,7 +242,7 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
           open={openRowDropdown === `${lead.id}:status`} onOpenChange={(next) => setOpenRowDropdown(next ? `${lead.id}:status` : null)}
           onChange={(next) => void updateStatus(lead.id, lead.status, next)} prefix={lead.secondStatus && lead.secondStatus !== lead.status ? <SecondStatusTag secondStatus={lead.secondStatus} /> : undefined} />
       </td><td className="mvp-label-cell">
-        <RowDropdown ariaLabel={`Change label for ${lead.leadName ?? "Unnamed Lead"}`} value={lead.label} options={LEAD_LABELS} width={140}
+        <RowDropdown ariaLabel={`Change label for ${lead.leadName ?? "Unnamed Lead"}`} value={lead.label} options={LEAD_LABELS} width={140} tone={LABEL_TONES[lead.label]}
           open={openRowDropdown === `${lead.id}:label`} onOpenChange={(next) => setOpenRowDropdown(next ? `${lead.id}:label` : null)}
           onChange={(next) => void updateLabel(lead.id, lead.label, next)} />
         {lead.labelSource === "ai" ? <span className="mvp-label-source mvp-label-source--ai" title="Set by AI">AI</span> : null}

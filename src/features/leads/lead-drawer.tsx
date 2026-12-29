@@ -6,6 +6,7 @@ import {
   DUE_DATE_PRESET_OPTIONS, LEAD_STATUSES, NOTE_MAX_LENGTH, TASK_DESCRIPTION_MAX_LENGTH, TASK_REPEAT_OPTIONS, TASK_TITLE_MAX_LENGTH, TASK_TITLE_OTHER, TASK_TITLE_PRESETS,
   isFinalLeadStatus, isTaskCreationLocked, statusHighlight, type DueDatePreset, type LeadStatus, type TaskRepeatRule,
 } from "@/features/leads/lead-options";
+import { LABEL_TONES } from "@/features/leads/label-tones";
 import { LeadRequestError, describeRepeat, fetchOpenTask, formatActivityTime, formatTaskDue, offerToCancelOpenTask, todayIn, updateTask } from "@/features/leads/lead-task-client";
 import { TIME_PATTERN, defaultDueChoice, nowInZone, presetDueDate, zonedDateTime } from "@/features/leads/task-schedule";
 import { LeadTimeline, type LeadTimelineHandle } from "@/features/leads/lead-timeline";
@@ -17,7 +18,7 @@ import type { LeadTask } from "@/lib/server/lead-timeline-service";
 
 export interface DrawerLead { id: string; leadName: string | null; phone: string | null; email?: string | null; facebookPage: string; adName: string; leadDate?: string; label?: string; status: LeadStatus; secondStatus?: LeadStatus | null; assignedUserId?: string | null; assigneeName?: string | null }
 
-const LABEL_PILLS: Record<string, string> = { Hot: "red", Warm: "yellow", Cold: "blue", "Not Interested": "gray" };
+const LABEL_PILLS: Record<string, string> = LABEL_TONES;
 
 const DRAWER_MIN_WIDTH = 520;
 const DRAWER_MAX_WIDTH = 760;

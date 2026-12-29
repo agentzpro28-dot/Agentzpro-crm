@@ -222,7 +222,7 @@ describe("status colours", () => {
     { name: "Anand", status: "WhatsApp Done", tone: "green" },
   ];
 
-  it("colours every status's Status box in the table to match STATUS_HIGHLIGHTS; the Label box and the dropdown's options stay plain", async () => {
+  it("colours every status's Status box in the table to match STATUS_HIGHLIGHTS; the dropdown's options stay plain", async () => {
     stubApi({
       leads: STATUS_TONE_CASES.map((c, i) => lead(i === 0 ? LEAD_1 : idFor((i + 1).toString(16)), c.name, { status: c.status })),
       pages: {}, openTask: null,
@@ -230,9 +230,27 @@ describe("status colours", () => {
     await renderPage();
     const tone = (name: string) => screen.getByRole("button", { name: `Change status for ${name}` }).getAttribute("data-tone");
     for (const c of STATUS_TONE_CASES) expect(tone(c.name)).toBe(c.tone);
-    expect(screen.getByRole("button", { name: "Change label for Kumar" })).not.toHaveAttribute("data-tone");
     fireEvent.click(screen.getByRole("button", { name: "Change status for Kumar" }));
     for (const option of screen.getAllByRole("option")) expect(option).not.toHaveAttribute("data-tone");
+  });
+
+  it("colours the Label box in the table for every label; the dropdown's options stay plain", async () => {
+    const cases = [
+      { name: "Kumar", label: "Hot", tone: "hot" },
+      { name: "Ravi", label: "Warm", tone: "warm" },
+      { name: "Priya", label: "Cold", tone: "cold" },
+      { name: "Arun", label: "Not Interested", tone: "not-interested" },
+    ];
+    stubApi({
+      leads: cases.map((c, i) => lead(i === 0 ? LEAD_1 : idFor((i + 1).toString(16)), c.name, { label: c.label })),
+      pages: {}, openTask: null,
+    });
+    await renderPage();
+    for (const c of cases) expect(screen.getByRole("button", { name: `Change label for ${c.name}` })).toHaveAttribute("data-tone", c.tone);
+    fireEvent.click(screen.getByRole("button", { name: "Change label for Kumar" }));
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(cases.length);
+    for (const option of options) expect(option).not.toHaveAttribute("data-tone");
   });
 
   // Cycles all 15 statuses in one test, the slowest test here; it uses the suite's 30 s limit (vitest.config.ts).
