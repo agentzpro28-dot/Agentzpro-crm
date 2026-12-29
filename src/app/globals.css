@@ -2594,6 +2594,12 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
 .mvp-row-dropdown[data-tone="yellow"] { color: #1a1200; }
 .mvp-row-dropdown[data-tone="yellow"] .mvp-field-chevron { color: #1a1200; }
 .mvp-row-dropdown[data-tone="yellow"]:hover, .mvp-row-dropdown[data-tone="yellow"][aria-expanded="true"] { color: #1a1200; }
+/* Leads table Label box, one colour per label (label-tones.ts). Warm's orange is too light for white text. */
+.mvp-row-dropdown[data-tone="hot"] { --tone: #d92d20; }
+.mvp-row-dropdown[data-tone="warm"] { --tone: #f97316; }
+.mvp-row-dropdown[data-tone="cold"] { --tone: #2563eb; }
+.mvp-row-dropdown[data-tone="not-interested"] { --tone: #6b7280; }
+.mvp-row-dropdown[data-tone="warm"], .mvp-row-dropdown[data-tone="warm"] .mvp-field-chevron { color: #17181c; }
 
 /* Add Task title picker: the options open inline under the field (never upward, never clipped), spaced like the other dropdowns but airier. */
 .mvp-option-picker { display: grid; gap: 8px; }
@@ -2611,6 +2617,8 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
 .mvp-label-source--telecaller { color: #067647; background: #dcfae6; }
 .mvp-pill { display: inline-flex; padding: 5px 9px; border-radius: 999px; font-size: .76rem; font-weight: 800; }
 .mvp-pill--red { color: #b42318; background: #fee4e2; }.mvp-pill--yellow { color: #9a6700; background: #fff4ce; }.mvp-pill--blue { color: #175cd3; background: #dbeafe; }.mvp-pill--green { color: #067647; background: #dcfae6; }.mvp-pill--gray { color: #475467; background: #eaecf0; }
+/* The lead drawer's label tag: the same colours as the table's Label box. */
+.mvp-pill--hot { color: #fff; background: #d92d20; }.mvp-pill--warm { color: #17181c; background: #f97316; }.mvp-pill--cold { color: #fff; background: #2563eb; }.mvp-pill--not-interested { color: #fff; background: #6b7280; }
 .mvp-status-trigger { min-height: 32px; padding: 4px 0; border: 0; background: transparent; color: var(--text); font-weight: 700; white-space: nowrap; }
 .mvp-edit-button { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 6px 10px; border: 1px solid currentColor; border-radius: 5px; box-shadow: 0 1px 2px rgba(15, 23, 42, .08); font-size: .76rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mvp-table td:nth-child(4) .mvp-edit-button { width: 200px; }
@@ -3648,23 +3656,23 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
   .dash { page: dashboard; max-width: none; gap: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
   :root[data-theme="dark"]:has(.dash) {
-    --bg: #f7f8fb;
+    --bg: #f4f5f7;
     --surface: #ffffff;
-    --surface-muted: #f0f3f8;
-    --border: #d8dee9;
-    --border-strong: #aeb8c7;
-    --text: #000000;
-    --text-muted: #40454e;
-    --primary: #1f6feb;
-    --primary-strong: #174ea6;
-    --success: #16823a;
-    --success-bg: #e9f7ee;
+    --surface-muted: #f4f5f7;
+    --border: #e4e6eb;
+    --border-strong: #8b909c;
+    --text: #17181c;
+    --text-muted: #5b5f6b;
+    --primary: #17181c;
+    --primary-strong: #2f3138;
+    --success: #166534;
+    --success-bg: #edf8f1;
     --warning: #b45309;
     --warning-bg: #fff4df;
-    --danger: #ba1a1a;
-    --danger-bg: #fff0f0;
+    --danger: #a62b14;
+    --danger-bg: #fdefec;
     --shadow-filter-card: none;
-    --chart-1: #1f6feb;
+    --chart-1: #17181c;
     --chart-2: #16823a;
     --chart-3: #b45309;
     --chart-4: #7c3aed;
@@ -3673,9 +3681,9 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
     --chart-7: #be185d;
     --chart-8: #64748b;
     --chart-hot: #d92d20;
-    --chart-warm: #f59e0b;
-    --chart-cold: #2f80ed;
-    --chart-muted: #8b95a7;
+    --chart-warm: #f97316;
+    --chart-cold: #2563eb;
+    --chart-muted: #6b7280;
     --status-1: #2563eb;
     --status-2: #dc2626;
     --status-3: #d97706;
@@ -3705,8 +3713,8 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
   .dash .mvp-dropdown-panel, .dash .recharts-tooltip-wrapper { display: none !important; }
   .dash-body--refreshing { opacity: 1; }
 
-  .dash-report { display: block; padding-bottom: 10px; border-bottom: 2px solid #1f6feb; }
-  .dash-report__brand { font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #1f6feb; }
+  .dash-report { display: block; padding-bottom: 10px; border-bottom: 2px solid #f4b52a; }
+  .dash-report__brand { font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #17181c; }
   .dash-report__title { margin: 4px 0 0; font-size: 1.4rem; color: #000; }
   .dash-report__meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0 0; font-size: .82rem; color: #40454e; }
 
@@ -3974,18 +3982,18 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
 .mvp-tasks__summary { margin: 0 0 12px; color: var(--text-muted); font-weight: 700; }
 .mvp-tasks__table { min-width: 720px; table-layout: fixed; }
 .mvp-tasks__table th:first-child, .mvp-tasks__table td:first-child { width: 22%; padding-right: 16px; }
-.mvp-tasks__table th:nth-child(2) { width: 30%; }
-.mvp-tasks__table th:nth-child(3) { width: 19%; }
+.mvp-tasks__table th:nth-child(2) { width: 26%; }
+.mvp-tasks__table th:nth-child(3) { width: 23%; }
 .mvp-tasks__table th:nth-child(4) { width: 15%; }
 .mvp-tasks__table th:nth-child(5) { width: 14%; }
 .mvp-tasks__table th, .mvp-tasks__table td { padding: 16px; }
 .mvp-tasks__table th:last-child, .mvp-tasks__table td:last-child { padding-right: 20px; }
-.mvp-tasks__table td:nth-child(2), .mvp-tasks__table td:nth-child(4), .mvp-tasks__table td.mvp-tasks__lead { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+.mvp-tasks__table td:nth-child(2), .mvp-tasks__table td:nth-child(3), .mvp-tasks__table td:nth-child(4), .mvp-tasks__table td.mvp-tasks__lead { white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
 .mvp-tasks__table td.mvp-tasks__lead { font-weight: 700; }
 .mvp-tasks__row { cursor: pointer; }
 .mvp-tasks__row:hover { background: var(--border); }
 .mvp-tasks__repeat { margin-left: 6px; vertical-align: -2px; color: var(--text-muted); }
-.mvp-tasks__overdue { color: #b42318; font-weight: 800; }
+.mvp-tasks__overdue { color: var(--danger); font-weight: 800; }
 .mvp-tasks__ontime { background: #dcfae6; color: #067647; }
 .mvp-tasks__late { background: #fee4e2; color: #b42318; }
 
@@ -4102,9 +4110,9 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
 :root[data-theme="dark"] .google-signin-button { border-color: #8e918f; background: #131314; color: #e3e3e3; }
 :root[data-theme="dark"] .google-signin-button:hover { background: #1f1f20; }
 /* Google Ads card only. Dark mode only: the theme's --primary / --danger turn light there, too faint behind white text,
-   so the blue and red buttons keep the strong colours the portal cards use. Light mode is unchanged. */
-:root[data-theme="dark"] .google-button-blue { background: #1f6feb; }
-:root[data-theme="dark"] .google-button-blue:hover:not(:disabled) { background: #174ea6; }
+   so the red buttons keep the strong colour the portal cards use. The blue buttons keep one fixed blue in both modes. */
+:root .google-button-blue { background: #1f6feb; }
+:root .google-button-blue:hover:not(:disabled) { background: #174ea6; }
 :root[data-theme="dark"] .google-button-red { background: #c62828; }
 :root[data-theme="dark"] .google-button-red:hover:not(:disabled) { background: #a11d1d; }
 @media (max-width: 640px) { .google-copy-row { flex-wrap: wrap; } .field .google-copy-row input { flex-basis: 100%; } .google-copy-row__action { flex: 1; min-height: 42px; border-left: 0; border-top: 1px solid var(--border); } .google-copy-row__action + .google-copy-row__action { border-left: 1px solid var(--border); } }
@@ -4116,9 +4124,9 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
 .integration-card--webhook { --integration-accent: #7c3aed; }
 :root[data-theme="dark"] .integration-card--facebook { --integration-accent: #4599ff; }
 /* Facebook card only. Dark mode only: the theme's --primary / --danger turn light there, too faint behind white text,
-   so Connect and Disconnect keep the strong colours the portal cards use. Light mode is unchanged. */
-:root[data-theme="dark"] .facebook-button-blue { background: #1f6feb; }
-:root[data-theme="dark"] .facebook-button-blue:hover:not(:disabled) { background: #174ea6; }
+   so Disconnect keeps the strong colour the portal cards use. Connect keeps one fixed blue in both modes. */
+:root .facebook-button-blue { background: #1f6feb; }
+:root .facebook-button-blue:hover:not(:disabled) { background: #174ea6; }
 :root[data-theme="dark"] .facebook-button-red { background: #c62828; }
 :root[data-theme="dark"] .facebook-button-red:hover:not(:disabled) { background: #a11d1d; }
 :root[data-theme="dark"] .integration-card--google { --integration-accent: #5bb974; }
@@ -4161,3 +4169,149 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
 .portal-log__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
 .portal-log__time { color: var(--text); font-size: .875rem; font-weight: 600; }
 .portal-log__error { margin: 0; color: var(--danger); font-size: .875rem; overflow-wrap: anywhere; }
+
+/* ------------------------------------------------------------------ */
+/* CRM look (black, white, grey and gold)                             */
+/* ------------------------------------------------------------------ */
+/* Only pages inside the CRM shell (.mvp-shell: Leads, Tasks, Dashboard, Integrations and the pop-ups opened from them).
+   The tokens sit on :root, not on .mvp-shell, because the Status / Label lists are portalled to <body>. Login, billing
+   and the public pages have no .mvp-shell and keep the base palette above. */
+:root:has(.mvp-shell) {
+  --font-body: var(--font-jakarta), Arial, Helvetica, sans-serif;
+  --font-display: var(--font-jakarta), Arial, Helvetica, sans-serif;
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-muted: #f4f5f7;
+  --border: #e4e6eb;
+  --border-strong: #8b909c;
+  --text: #17181c;
+  --text-muted: #5b5f6b;
+  /* Links, icons and borders. Never gold in light mode: gold text on white is unreadable. */
+  --primary: #17181c;
+  --primary-strong: #2f3138;
+  --success: #166534;
+  --success-bg: #edf8f1;
+  --danger: #a62b14;
+  --danger-bg: #fdefec;
+  --radius: 16px;
+  --nav-active-bg: #fff7e0;
+  --nav-active-border: #eddca6;
+  --field-outline: #8b909c;
+  --button-outline: transparent;
+  --shadow-field: none;
+  --shadow-field-hover: none;
+  --shadow-filter-card: none;
+  --chart-1: #17181c;
+  --chart-hot: #d92d20;
+  --chart-warm: #f97316;
+  --chart-cold: #2563eb;
+  --chart-muted: #6b7280;
+  /* Filled buttons: gold is the main action, the solid one is the second strong action. */
+  --control-radius: 11px;
+  --action: #f4b52a;
+  --action-hover: #e5a617;
+  --on-action: #17181c;
+  --solid: #17181c;
+  --solid-hover: #2f3138;
+  --on-solid: #ffffff;
+  --info-bg: #eef4fd;
+  --info-border: #cfdcf0;
+}
+
+/* Dark mode restates every colour set above: both blocks weigh the same as the base dark palette, so a colour missing
+   here would keep its light value. Screen only, so the dashboard's PDF keeps its own light palette. */
+@media screen {
+  :root[data-theme="dark"]:has(.mvp-shell) {
+    --bg: #0f1013;
+    --surface: #18191e;
+    --surface-muted: #212329;
+    --border: #30333b;
+    --border-strong: #565b67;
+    --text: #ffffff;
+    --text-muted: #bcc0ca;
+    --primary: #f4b52a;
+    --primary-strong: #ffcf66;
+    --success: #58c77c;
+    --success-bg: #143222;
+    --danger: #ff8f7d;
+    --danger-bg: #3a1c16;
+    --nav-active-bg: #2e2714;
+    --nav-active-border: #6b5722;
+    --field-outline: #6b707d;
+    --skeleton-base: #1f2127;
+    --skeleton-sheen: #292c33;
+    --chart-1: #f4b52a;
+    --chart-hot: #e5483b;
+    --chart-warm: #f97316;
+    --chart-cold: #4b83f0;
+    --chart-muted: #8b909c;
+    --solid: #ffffff;
+    --solid-hover: #e4e6eb;
+    --on-solid: #17181c;
+    --info-bg: #212329;
+    --info-border: #30333b;
+  }
+}
+
+/* :where() adds no weight, so these rules only win by coming last; hover, status-tone and Integrations button rules
+   that are more specific keep working. */
+:where(:root:has(.mvp-shell)) .mvp-sidebar { background: var(--surface); box-shadow: none; }
+:where(:root:has(.mvp-shell)) .mvp-nav-link { border-radius: var(--control-radius); }
+:where(:root:has(.mvp-shell)) .mvp-nav-link--active,
+:where(:root:has(.mvp-shell)) .mvp-nav-link--active:hover { background: var(--solid); color: var(--on-solid); box-shadow: none; }
+
+:where(:root:has(.mvp-shell)) :is(.page-header, .mvp-page-header) h1 { font-size: clamp(1.8rem, 2.6vw, 2.375rem); font-weight: 800; }
+
+/* Cards: 16px corners, 1px line, no shadow. */
+:where(:root:has(.mvp-shell)) .mvp-filter-card { border-radius: var(--radius); }
+:where(:root:has(.mvp-shell)) :is(.panel, .mvp-table-wrap) { box-shadow: none; }
+:where(:root:has(.mvp-shell)) .dash-hero { background: var(--surface); }
+
+/* Buttons and fields: 46px high, 11px corners. Small in-card controls and the table's Status / Label boxes keep their
+   height (row-dropdown.tsx positions its list from it). */
+:where(:root:has(.mvp-shell)) .button { min-height: 46px; border-radius: var(--control-radius); }
+:where(:root:has(.mvp-shell)) :is(.icon-button, .skeleton-row, .selection-list__item, .google-account-list__item) { border-radius: var(--control-radius); }
+:where(:root:has(.mvp-shell)) .field :is(input, select) { min-height: 46px; border-radius: var(--control-radius); border-color: var(--field-outline); }
+:where(:root:has(.mvp-shell)) :is(.mvp-tasks__filters select, .mvp-call-in__field input) { min-height: 46px; border-radius: var(--control-radius); border-color: var(--field-outline); }
+:where(:root:has(.mvp-shell)) .mvp-search-field input,
+:where(:root:has(.mvp-shell)) .mvp-field-box__control { min-height: 46px; border-width: 1px; border-radius: var(--control-radius); }
+:where(:root:has(.mvp-shell)) :is(.mvp-dropdown-panel, .mvp-option-picker__panel) { border-width: 1px; }
+
+/* The destructive buttons keep one fixed red behind their white text in both themes. */
+:where(:root:has(.mvp-shell)) .button--danger { background: #ba1a1a; }
+
+/* Main action: gold with black text. */
+:where(:root:has(.mvp-shell)) :is(.mvp-date-popover__apply, .mvp-profile-edit__save, .mvp-task-button--primary, .mvp-adrules-dialog__option--primary, .mvp-reminder__ok, .mvp-fab-add) { border-color: var(--action); background: var(--action); color: var(--on-action); }
+:where(:root:has(.mvp-shell)) .mvp-adrules-dialog__option--primary span { color: var(--on-action); }
+:where(:root:has(.mvp-shell)) .mvp-fab-add { box-shadow: 0 8px 20px rgba(23, 24, 28, .2); }
+:where(:root:has(.mvp-shell)) .mvp-task-button--primary:hover:not(:disabled),
+:where(:root:has(.mvp-shell)) .mvp-reminder__ok:hover { border-color: var(--action-hover); background: var(--action-hover); }
+
+/* The plain main button (Settings, Billing: Pay). The base .button puts white text on --primary, which is gold in dark
+   mode. The Integrations buttons are not in here: each keeps its own fixed colour. */
+:where(:root:has(.mvp-shell)) .mvp-settings .button:not(.button--secondary, .button--danger) { background: var(--action); color: var(--on-action); }
+:where(:root:has(.mvp-shell)) .mvp-settings .button:not(.button--secondary, .button--danger):hover:not(:disabled) { background: var(--action-hover); }
+
+/* The plan to buy is tinted gold (mixing black in turned it grey); the plan already paid for stays green. */
+:where(:root:has(.mvp-shell)) .billing-offer:not(.billing-offer--current) { --offer-accent: var(--action); }
+
+/* Leads and Dashboard toolbar: line button, second strong action, and delete. */
+:where(:root:has(.mvp-shell)) .mvp-gradient-button { min-height: 46px; border: 1px solid var(--field-outline); border-radius: var(--control-radius); background: var(--surface); box-shadow: none; color: var(--text); }
+:where(:root:has(.mvp-shell)) .mvp-gradient-button--filter.mvp-gradient-button--on,
+:where(:root:has(.mvp-shell)) .mvp-gradient-button--download { border-color: var(--solid); background: var(--solid); color: var(--on-solid); }
+:where(:root:has(.mvp-shell)) .mvp-gradient-button--delete { border-color: var(--danger); color: var(--danger); }
+
+/* Initials circles. */
+:where(:root:has(.mvp-shell)) :is(.mvp-profile-summary__avatar, .mvp-members__avatar) { background: var(--solid); box-shadow: none; color: var(--on-solid); }
+
+/* Blue and purple tints that were fixed colours. */
+:where(:root:has(.mvp-shell)) :is(.mvp-bell__setting-icon, .mvp-bell__empty-icon) { background: var(--nav-active-bg); color: var(--primary); }
+:root:has(.mvp-shell) .notice--info { border-color: var(--info-border); background: var(--info-bg); }
+:root:has(.mvp-shell) .mvp-active-filters { border-color: var(--border); }
+:root:has(.mvp-shell) .mvp-active-filters button { border-color: var(--border); background: var(--surface); color: var(--text); }
+:root:has(.mvp-shell) .mvp-active-filters .mvp-clear-all { border: 0; background: transparent; color: var(--danger); }
+
+/* Keyboard focus: one blue ring everywhere. The filter boxes show it as a border and halo instead of an outline. */
+:root:has(.mvp-shell) :focus-visible { outline-color: #2f6bff; }
+:where(:root:has(.mvp-shell)) .mvp-search-field input:focus-visible,
+:where(:root:has(.mvp-shell)) .mvp-field-box__control:focus-within { border-color: #2f6bff; box-shadow: 0 0 0 3px rgba(47, 107, 255, .25); }

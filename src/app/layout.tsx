@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+
+// Used only inside the CRM (globals.css, "CRM look"), so it is not preloaded on the public pages.
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap", preload: false });
 
 export const metadata: Metadata = {
   title: { default: "AgentzPro CRM", template: "%s | AgentzPro CRM" },
@@ -8,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={jakarta.variable} suppressHydrationWarning>
       <body>
         <script
           dangerouslySetInnerHTML={{
