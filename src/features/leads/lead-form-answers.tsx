@@ -3,6 +3,7 @@
 import { ClipboardList, RotateCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { goToLogin } from "@/features/dashboard/navigation";
+import type { LeadDetails } from "@/features/leads/lead-details";
 import { readError } from "@/features/leads/use-lead-filters";
 import type { LeadFormAnswer } from "@/lib/server/lead-query-service";
 
@@ -31,7 +32,7 @@ export function formatAnswer(value: string): string {
 type AnswersState = { status: "loading" } | { status: "ready"; answers: LeadFormAnswer[] } | { status: "error"; message: string };
 
 /** Loads one lead's form answers once (they never change after the lead arrives); retry() loads them again. */
-function useLeadFormAnswers(leadId: string) {
+function useLeadFormAnswers(leadId: string, onDetails?: (details: LeadDetails) => void) {
   const [state, setState] = useState<AnswersState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -46,13 +47,14 @@ function useLeadFormAnswers(leadId: string) {
         if (active) setState({ status: "error", message });
         return;
       }
-      const body = await response.json().catch(() => null) as { answers?: LeadFormAnswer[] } | null;
+      const body = await response.json().catch(() => null) as { answers?: LeadFormAnswer[]; details?: LeadDetails } | null;
       if (!active) return;
+      if (body?.details) onDetails?.(body.details);
       setState(Array.isArray(body?.answers) ? { status: "ready", answers: body.answers } : { status: "error", message: LOAD_ERROR });
     }
     void load();
     return () => { active = false; };
-  }, [leadId, attempt]);
+  }, [leadId, attempt, onDetails]);
 
   const retry = useCallback(() => {
     setState({ status: "loading" });
@@ -76,11 +78,12 @@ function AnswerTile({ answer }: { answer: LeadFormAnswer }) {
 /**
  * Everything the lead answered on the Meta form (budget, loan, timeline...), in the form's order, for the telecaller
  * to read before calling. Name, phone and email are not repeated here: the drawer already shows them above.
+ * The same answer carries the need and budget; onDetails (a stable function) hands them to the drawer.
  * A failed load stays inside this card with its own Retry, so it never blocks the status, task or note steps.
  */
-export function LeadFormAnswers({ leadId }: { leadId: string }) {
+export function LeadFormAnswers({ leadId, onDetails }: { leadId: string; onDetails?: (details: LeadDetails) => void }) {
   const headingId = useId();
-  const { state, retry } = useLeadFormAnswers(leadId);
+  const { state, retry } = useLeadFormAnswers(leadId, onDetails);
   const count = state.status === "ready" ? state.answers.length : 0;
 
   return <section className="mvp-form-answers" aria-labelledby={headingId} aria-busy={state.status === "loading" || undefined}>

@@ -3,6 +3,7 @@ import "server-only";
 import { AppError } from "@/lib/server/app-error";
 import { getSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import type { TenantRequestContext } from "@/lib/server/tenant-context";
+import type { LeadDetails } from "@/features/leads/lead-details";
 import { GOOGLE_CAMPAIGN_ID_PATTERN, LEAD_SOURCE_LABELS, LEAD_SOURCES, type LeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
 import { describeNewLead } from "@/features/leads/new-lead-alert-text";
 import { listAssignableMembers, loadProfileNames, type AssignableMember } from "@/lib/server/lead-assignment-service";
@@ -404,6 +405,24 @@ export async function updateLeadSecondStatus(context: TenantRequestContext, lead
   return { id: String(data.id), status: data.status as LeadStatus, secondStatus: (data.second_status as LeadStatus | null) ?? null };
 }
 
+/** Saves what the buyer needs and can spend. Tenant-scoped like the label; the timeline and the AI label never see it. */
+export async function updateLeadDetails(context: TenantRequestContext, leadId: string, details: LeadDetails): Promise<LeadDetails> {
+  const { data, error } = await getSupabaseAdminClient().from("lead_data")
+    .update({ buyer_need: details.need, budget_from: details.budgetFrom, budget_to: details.budgetTo })
+    .eq("tenant_id", context.tenantId)
+    .eq("id", leadId)
+    .select("buyer_need,budget_from,budget_to")
+    .maybeSingle();
+  if (error) throw new AppError("The lead could not be updated.", { status: 500, code: "LEAD_UPDATE_FAILED" });
+  if (!data) throw new AppError("Lead not found for this tenant.", { status: 404, code: "LEAD_NOT_FOUND" });
+  return toLeadDetails(data);
+}
+
+function toLeadDetails(row: { buyer_need?: unknown; budget_from?: unknown; budget_to?: unknown }): LeadDetails {
+  const amount = (value: unknown) => (value === null || value === undefined ? null : Number(value));
+  return { need: asNullableString(row.buyer_need), budgetFrom: amount(row.budget_from), budgetTo: amount(row.budget_to) };
+}
+
 /**
  * Permanently deletes one lead. Irreversible — the caller (the [id] DELETE route) must only reach
  * this after the user has explicitly confirmed, since there is no undo.
@@ -470,16 +489,17 @@ export interface LeadFormAnswer { name: string; values: string[] }
  * Every answer on one lead's Meta form, in the form's order, for the lead drawer. Read-only and tenant-scoped.
  * Name, email and phone are left out: the drawer already shows them, and they are the same keys
  * extract_meta_lead_contact_fields reads. Questions with no non-empty answer are skipped.
+ * The need and budget the team typed in come along, so opening a lead stays one request.
  */
-export async function getLeadFormAnswers(context: TenantRequestContext, leadId: string): Promise<{ answers: LeadFormAnswer[] }> {
+export async function getLeadFormAnswers(context: TenantRequestContext, leadId: string): Promise<{ answers: LeadFormAnswer[]; details: LeadDetails }> {
   const { data, error } = await getSupabaseAdminClient().from("lead_data")
-    .select("field_data")
+    .select("field_data,buyer_need,budget_from,budget_to")
     .eq("tenant_id", context.tenantId)
     .eq("id", leadId)
     .maybeSingle();
   if (error) throw new AppError("The form answers could not be loaded.", { status: 500, code: "LEAD_ANSWERS_FAILED" });
   if (!data) throw new AppError("Lead not found for this tenant.", { status: 404, code: "LEAD_NOT_FOUND" });
-  return { answers: toFormAnswers(data.field_data) };
+  return { answers: toFormAnswers(data.field_data), details: toLeadDetails(data) };
 }
 
 function toFormAnswers(fieldData: unknown): LeadFormAnswer[] {

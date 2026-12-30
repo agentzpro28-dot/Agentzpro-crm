@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { countLeadsSavedSince, countNewLeadsOnFirstPage, deleteLead, getLeadFilterOptions, getLeadFormAnswers, getLeadsCursor, deleteLeads, queryLeads, resolveTenantTimezone, updateLeadSecondStatus, updateLeadTriage } from "@/lib/server/lead-query-service";
+import { countLeadsSavedSince, countNewLeadsOnFirstPage, deleteLead, getLeadFilterOptions, getLeadFormAnswers, getLeadsCursor, deleteLeads, queryLeads, resolveTenantTimezone, updateLeadDetails, updateLeadSecondStatus, updateLeadTriage } from "@/lib/server/lead-query-service";
 
 const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/server/supabase-admin", () => ({ getSupabaseAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
@@ -275,8 +275,10 @@ describe("deleteLead", () => {
   });
 });
 
+const NO_DETAILS = { need: null, budgetFrom: null, budgetTo: null };
+
 describe("getLeadFormAnswers", () => {
-  it("reads only field_data of the tenant-scoped lead and keeps the form's order without name, email and phone", async () => {
+  it("reads only the answers, need and budget of the tenant-scoped lead and keeps the form's order without name, email and phone", async () => {
     const leads = builder({ data: { field_data: [
       { name: "full_name", values: ["Kumar"] },
       { name: "budget_range", values: ["70_lakhs"] },
@@ -285,18 +287,18 @@ describe("getLeadFormAnswers", () => {
       { name: "home_loan_needed?", values: ["no"] },
       { name: "first_name", values: ["K"] },
       { name: "preferred_areas", values: ["Anna Nagar", "  ", "Velachery"] },
-    ] }, error: null });
+    ], buyer_need: "2 BHK", budget_from: null, budget_to: 7_500_000 }, error: null });
     mocks.from.mockReturnValue(leads);
     const result = await getLeadFormAnswers(context, "lead-1");
     expect(mocks.from).toHaveBeenCalledWith("lead_data");
-    expect(leads.select).toHaveBeenCalledWith("field_data");
+    expect(leads.select).toHaveBeenCalledWith("field_data,buyer_need,budget_from,budget_to");
     expect(leads.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
     expect(leads.eq).toHaveBeenCalledWith("id", "lead-1");
     expect(result).toEqual({ answers: [
       { name: "budget_range", values: ["70_lakhs"] },
       { name: "home_loan_needed?", values: ["no"] },
       { name: "preferred_areas", values: ["Anna Nagar", "Velachery"] },
-    ] });
+    ], details: { need: "2 BHK", budgetFrom: null, budgetTo: 7_500_000 } });
   });
 
   it("skips unanswered and malformed entries instead of failing", async () => {
@@ -309,12 +311,12 @@ describe("getLeadFormAnswers", () => {
       { name: "site_visit", values: [3, " this_weekend "] },
     ] }, error: null });
     mocks.from.mockReturnValue(leads);
-    expect(await getLeadFormAnswers(context, "lead-1")).toEqual({ answers: [{ name: "site_visit", values: ["this_weekend"] }] });
+    expect(await getLeadFormAnswers(context, "lead-1")).toEqual({ answers: [{ name: "site_visit", values: ["this_weekend"] }], details: NO_DETAILS });
   });
 
   it("returns no answers when field_data is not an array", async () => {
     mocks.from.mockReturnValue(builder({ data: { field_data: null }, error: null }));
-    expect(await getLeadFormAnswers(context, "lead-1")).toEqual({ answers: [] });
+    expect(await getLeadFormAnswers(context, "lead-1")).toEqual({ answers: [], details: NO_DETAILS });
   });
 
   it("throws LEAD_NOT_FOUND for a lead outside this tenant, and LEAD_ANSWERS_FAILED on a database error", async () => {
@@ -942,5 +944,24 @@ describe("countLeadsSavedSince (the background new-lead pop-up)", () => {
   it("throws on a database error instead of announcing a made-up lead", async () => {
     mocks.from.mockReturnValue(builder({ data: null, error: { message: "boom" } }));
     await expect(countLeadsSavedSince(context, since)).rejects.toMatchObject({ status: 500, code: "LEAD_QUERY_FAILED" });
+  });
+});
+
+describe("updateLeadDetails", () => {
+  it("saves only the need and budget, tenant-scoped", async () => {
+    const leads = builder({ data: { buyer_need: "Plot", budget_from: 4_000_000, budget_to: null }, error: null });
+    mocks.from.mockReturnValue(leads);
+    const details = { need: "Plot", budgetFrom: 4_000_000, budgetTo: null };
+    expect(await updateLeadDetails(context, "lead-1", details)).toEqual(details);
+    expect(leads.update).toHaveBeenCalledWith({ buyer_need: "Plot", budget_from: 4_000_000, budget_to: null });
+    expect(leads.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
+    expect(leads.eq).toHaveBeenCalledWith("id", "lead-1");
+  });
+
+  it("maps a lead outside this tenant to 404 and a database error to 500", async () => {
+    mocks.from.mockReturnValueOnce(builder({ data: null, error: null }));
+    await expect(updateLeadDetails(context, "lead-x", NO_DETAILS)).rejects.toMatchObject({ status: 404, code: "LEAD_NOT_FOUND" });
+    mocks.from.mockReturnValueOnce(builder({ data: null, error: { code: "23514" } }));
+    await expect(updateLeadDetails(context, "lead-1", NO_DETAILS)).rejects.toMatchObject({ status: 500, code: "LEAD_UPDATE_FAILED" });
   });
 });
