@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppError } from "@/lib/server/app-error";
 
@@ -149,6 +151,25 @@ describe("GET /api/dashboard/stream", () => {
     expect(admitted.status).toBe(200);
     for (const [index, reader] of readers.entries()) { aborts[index].abort(); await reader.cancel().catch(() => {}); }
     await admitted.body!.cancel().catch(() => {});
+  });
+
+  it("holds no slot for a browser that left while the session was still being checked", async () => {
+    mocks.subscribe.mockReturnValue(vi.fn());
+    for (let index = 0; index < 8; index += 1) {
+      const abort = new AbortController();
+      mocks.context.mockImplementationOnce(async () => { abort.abort(); return { tenantId: "tenant-a", userId: "user-left" }; });
+      expect((await GET(new Request("http://localhost/api/dashboard/stream", { signal: abort.signal }))).status).toBe(200);
+    }
+    expect(mocks.subscribe).not.toHaveBeenCalled();
+  });
+
+  // Vercel tells a function that the browser left only when vercel.json asks for it. Without it every closed page keeps
+  // its slot until the stream's lifetime ends, and the user's next pages are refused (429). Only this route may have
+  // it: Vercel can stop such a function when the browser leaves, which must never happen to a route that saves.
+  it("is the only route whose function Vercel may cancel when the browser leaves", () => {
+    const config = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { functions: Record<string, unknown> };
+    expect(config.functions).toEqual({ "src/app/api/dashboard/stream/route.ts": { supportsCancellation: true } });
+    expect(existsSync(join(process.cwd(), "src/app/api/dashboard/stream/route.ts"))).toBe(true);
   });
 
   it.each([

@@ -54,6 +54,9 @@ export async function GET(request: Request): Promise<Response> {
     return createErrorResponse(error, request);
   }
 
+  // The browser left during the checks above. Its abort has already fired, so nothing would free a slot taken now.
+  if (request.signal.aborted) return new Response(null);
+
   const { tenantId, userId } = context;
   openStreamsByUser.set(userId, (openStreamsByUser.get(userId) ?? 0) + 1);
   const encoder = new TextEncoder();
@@ -94,6 +97,7 @@ export async function GET(request: Request): Promise<Response> {
         }
       }
       cleanup = close;
+      // Vercel fires this when the browser leaves only because vercel.json sets supportsCancellation for this route.
       request.signal.addEventListener("abort", close);
 
       // "ready" goes out before subscribing: the relay tells a late joiner the channel's current state at once (it
