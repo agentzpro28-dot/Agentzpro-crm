@@ -10,7 +10,9 @@ import { LABEL_TONES } from "@/features/leads/label-tones";
 import { LeadRequestError, describeRepeat, fetchOpenTask, formatActivityTime, formatTaskDue, offerToCancelOpenTask, todayIn, updateTask } from "@/features/leads/lead-task-client";
 import { TIME_PATTERN, defaultDueChoice, nowInZone, presetDueDate, zonedDateTime } from "@/features/leads/task-schedule";
 import { LeadTimeline, type LeadTimelineHandle } from "@/features/leads/lead-timeline";
+import type { LeadDetails } from "@/features/leads/lead-details";
 import { LeadFormAnswers } from "@/features/leads/lead-form-answers";
+import { LeadNeedCard } from "@/features/leads/lead-need-card";
 import { RowDropdown } from "@/features/leads/row-dropdown";
 import { OptionPicker, type PickerOption } from "@/features/leads/option-picker";
 import { readError, type AssigneeOption } from "@/features/leads/use-lead-filters";
@@ -146,6 +148,7 @@ export function LeadDrawer({ lead, timezone, assignees = [], isOwner = false, on
   const [statusOpen, setStatusOpen] = useState(false);
   const [secondOpen, setSecondOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [details, setDetails] = useState<LeadDetails | null>(null);
   // A status the telecaller picked but has not saved. It is saved only when a task or a note is saved with it, so the
   // timeline never shows a status change nobody followed up; closing the drawer simply drops it.
   const pendingRef = useRef<LeadStatus | null>(initialPendingStatus ?? null);
@@ -272,7 +275,8 @@ export function LeadDrawer({ lead, timezone, assignees = [], isOwner = false, on
             <FactTile icon={Megaphone} label="Ad" wide>{lead.adName}</FactTile>
           </dl>
         </section>
-        <LeadFormAnswers leadId={lead.id} />
+        <LeadFormAnswers leadId={lead.id} onDetails={setDetails} />
+        {details ? <LeadNeedCard leadId={lead.id} details={details} /> : null}
         {/* Who owns the lead comes after what the lead asked for: the telecaller reads the answers before every call. */}
         {onAssigneeChange
           ? (isOwner

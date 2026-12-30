@@ -5,10 +5,11 @@ const mocks = vi.hoisted(() => ({
   getLeadFormAnswers: vi.fn(),
   updateLeadTriage: vi.fn(),
   updateLeadSecondStatus: vi.fn(),
+  updateLeadDetails: vi.fn(),
   resolveTenantRequestContext: vi.fn(),
 }));
 
-vi.mock("@/lib/server/lead-query-service", () => ({ getLeadFormAnswers: mocks.getLeadFormAnswers, deleteLead: vi.fn(), updateLeadTriage: mocks.updateLeadTriage, updateLeadSecondStatus: mocks.updateLeadSecondStatus }));
+vi.mock("@/lib/server/lead-query-service", () => ({ getLeadFormAnswers: mocks.getLeadFormAnswers, deleteLead: vi.fn(), updateLeadTriage: mocks.updateLeadTriage, updateLeadSecondStatus: mocks.updateLeadSecondStatus, updateLeadDetails: mocks.updateLeadDetails }));
 vi.mock("@/lib/server/tenant-context", () => ({ resolveTenantRequestContext: mocks.resolveTenantRequestContext }));
 
 const { GET, PATCH } = await import("./route");
@@ -98,5 +99,35 @@ describe("PATCH /api/leads/[id] (second status)", () => {
     }
     expect(mocks.updateLeadSecondStatus).not.toHaveBeenCalled();
     expect(mocks.updateLeadTriage).not.toHaveBeenCalled();
+  });
+});
+
+describe("PATCH /api/leads/[id] (need and budget)", () => {
+  const DETAILS = { need: "2 BHK", budgetFrom: 5_000_000, budgetTo: 7_500_000 };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.resolveTenantRequestContext.mockResolvedValue(CONTEXT);
+    mocks.updateLeadDetails.mockImplementation(async (_context, _id, details) => details);
+  });
+
+  it("saves them for the session's tenant, and nothing else", async () => {
+    const response = await patch({ details: DETAILS });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(DETAILS);
+    expect(mocks.updateLeadDetails).toHaveBeenCalledWith(CONTEXT, LEAD, DETAILS);
+    expect(mocks.updateLeadTriage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ ...DETAILS, budgetFrom: 8_000_000 }], [{ ...DETAILS, budgetTo: 0 }], [{ ...DETAILS, budgetTo: 1.5 }], [{ ...DETAILS, budgetTo: 100_000_000_001 }],
+    [{ ...DETAILS, need: " " }], [{ ...DETAILS, need: "x".repeat(201) }], [{ need: "2 BHK" }], [{ ...DETAILS, label: "Hot" }],
+  ])("refuses %j", async (details) => {
+    expect((await patch({ details })).status).toBe(400);
+    expect(mocks.updateLeadDetails).not.toHaveBeenCalled();
+  });
+
+  it("refuses them together with a status", async () => {
+    expect((await patch({ details: DETAILS, status: "Working" })).status).toBe(400);
+    expect(mocks.updateLeadDetails).not.toHaveBeenCalled();
   });
 });
