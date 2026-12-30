@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarCheck, ClipboardList, Link2 } from "lucide-react";
+import { BarChart3, CalendarCheck, ClipboardList, Link2, Sun } from "lucide-react";
 import { useLayoutEffect } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { CompanySwitcher } from "@/components/company-switcher";
@@ -13,6 +13,7 @@ import { UserMenu } from "@/components/user-menu";
 import { clearConnectionChecks } from "@/services/crm-api-client";
 
 const navigation = [
+  { href: "/today", label: "Today", icon: Sun },
   { href: "/leads", label: "Leads", icon: ClipboardList },
   { href: "/tasks", label: "Tasks", icon: CalendarCheck },
   { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
