@@ -41,7 +41,7 @@ describe("LabelClassificationService", () => {
 
     expect(mocks.rpc).toHaveBeenCalledWith("recover_label_classifications");
     expect(mocks.rpc).toHaveBeenCalledWith("backfill_missing_label_classifications");
-    expect(classifyLead).toHaveBeenCalledWith({ redactedFields: lead.field_data, adName: "Spring Sale", status: "New Lead" });
+    expect(classifyLead).toHaveBeenCalledWith({ redactedFields: lead.field_data, adName: "Spring Sale", status: "New Lead" }, claimed.retry_count);
     expect(mocks.rpc).toHaveBeenCalledWith("complete_label_classification", {
       p_lead_id: "lead-1", p_tenant_id: "tenant-1", p_claim_token: "claim-1",
       p_ai_label: "Hot", p_ai_confidence: 0.9, p_ai_reason: "Ready to buy",
@@ -134,7 +134,7 @@ describe("LabelClassificationService", () => {
 
     await new LabelClassificationService().processDue(1);
 
-    expect(classifyLead).toHaveBeenCalledWith({ redactedFields: [], adName: "Spring Sale", status: "New Lead" });
+    expect(classifyLead).toHaveBeenCalledWith({ redactedFields: [], adName: "Spring Sale", status: "New Lead" }, claimed.retry_count);
     expect(mocks.rpc).toHaveBeenCalledWith("complete_label_classification", expect.objectContaining({ p_ai_label: "Cold" }));
   });
 

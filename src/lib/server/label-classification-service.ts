@@ -60,7 +60,7 @@ export class LabelClassificationService {
     try {
       const lead = await this.loadLead(claimed);
       const redactedFields = redactLeadFieldsForAi(lead.field_data);
-      const classification = await classifyLead({ redactedFields, adName: lead.ad_name, status: lead.status });
+      const classification = await classifyLead({ redactedFields, adName: lead.ad_name, status: lead.status }, claimed.retry_count);
       const { error } = await getSupabaseAdminClient().rpc("complete_label_classification", {
         p_lead_id: claimed.lead_id,
         p_tenant_id: claimed.tenant_id,

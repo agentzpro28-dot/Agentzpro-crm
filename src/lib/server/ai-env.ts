@@ -5,13 +5,11 @@ import { AppError } from "@/lib/server/app-error";
 
 // Separate from env.ts deliberately: the label-classification pipeline is
 // entirely additive, and this keeps it from touching the existing env
-// schemas at all. PORTKEY_CONFIG_ID points at a config the user builds and
-// maintains directly in the Portkey dashboard (model fallback, timeout,
-// retry, the output JSON-schema guardrail) — nothing about model choice or
-// retry policy is configured here.
+// schemas at all. The key's spending limit, allowed models and redaction are
+// a guardrail in the OpenRouter dashboard; the models themselves and their
+// order are in label-ai-client.ts.
 const aiEnvironmentSchema = z.object({
-  PORTKEY_API_KEY: z.string().min(1),
-  PORTKEY_CONFIG_ID: z.string().min(1),
+  OPENROUTER_API_KEY: z.string().trim().min(1),
 });
 
 export type AiEnvironment = z.infer<typeof aiEnvironmentSchema>;
