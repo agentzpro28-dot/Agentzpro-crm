@@ -9,22 +9,25 @@ const REFRESH_MS = 60_000;
 const COOLDOWN_MS = 750;
 const LOST = "The connection was lost. Check your internet and try again.";
 
+/** withLost: whether this board was asked for with its lost leads, so an unread column is never shown as empty. */
+type LoadedBoard = PipelineBoard & { withLost: boolean };
+
 /** Loads the board and keeps it fresh while the tab is visible. A failed refresh keeps what is on screen. */
 export function usePipeline({ includeLost, limits }: PipelineRequest) {
-  const [data, setData] = useState<PipelineBoard | null>(null);
+  const [data, setData] = useState<LoadedBoard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
   const held = useRef(false);
-  const waiting = useRef<PipelineBoard | null>(null);
+  const waiting = useRef<LoadedBoard | null>(null);
   const query = new URLSearchParams({ ...(includeLost ? { lost: "1" } : {}), limits: JSON.stringify(limits) }).toString();
 
   const load = useCallback(async () => {
     const id = ++requestId.current;
-    let next: PipelineBoard | null = null;
+    let next: LoadedBoard | null = null;
     let failure: string | null = null;
     try {
       const response = await fetch(`/api/pipeline?${query}`);
-      if (response.ok) next = await response.json() as PipelineBoard;
+      if (response.ok) next = { ...await response.json() as PipelineBoard, withLost: includeLost };
       else failure = await readError(response, "The pipeline could not be loaded.");
     } catch {
       failure = LOST;
@@ -34,7 +37,7 @@ export function usePipeline({ includeLost, limits }: PipelineRequest) {
     if (next && held.current) waiting.current = next;
     else if (next) setData(next);
     setError(failure);
-  }, [query]);
+  }, [query, includeLost]);
 
   /** While a card is dragged the board must not move under it: a new board waits until the card is let go. */
   const hold = useCallback((on: boolean) => {

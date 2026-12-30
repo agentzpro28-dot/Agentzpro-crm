@@ -7,13 +7,15 @@
 .lost { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; cursor: pointer; }
 .lost input { width: 18px; height: 18px; accent-color: var(--solid); }
 
-.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(166px, 1fr); gap: 10px; align-items: start; padding: 3px 3px 14px; overflow-x: auto; }
-.column { min-width: 0; min-height: 150px; padding: 16px 7px 7px; border: 1px solid var(--column-line); border-radius: 16px; background: var(--column); }
-.column[data-stage="New"] { border-color: var(--new-line); background: var(--new); }
-.column[data-stage="Won"] { border-color: var(--won-line); background: var(--won); }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(166px, 1fr); gap: 10px; align-items: stretch; padding: 3px 3px 14px; overflow-x: auto; }
+/* As tall as the longest column, so a card can be dropped straight across from any height. */
+.column { min-width: 0; border-radius: 16px; }
+.panel { min-height: 150px; padding: 16px 7px 7px; border: 1px solid var(--column-line); border-radius: 16px; background: var(--column); }
+.column[data-stage="New"] .panel { border-color: var(--new-line); background: var(--new); }
+.column[data-stage="Won"] .panel { border-color: var(--won-line); background: var(--won); }
 .column[data-over] { outline: 2px dashed var(--text); outline-offset: -2px; }
-.column h2 { display: flex; justify-content: space-between; gap: 6px; margin: 0; padding: 0 8px; font-size: 1rem; font-weight: 800; }
-.sum { margin: 2px 8px 12px; color: var(--text-muted); font-size: .88rem; }
+.column h2 { display: flex; justify-content: space-between; gap: 4px; margin: 0; padding: 0 5px; font-size: .96rem; font-weight: 800; }
+.sum { margin: 2px 5px 12px; color: var(--text-muted); font-size: .88rem; }
 .empty { margin: 18px 8px; color: var(--text-muted); font-size: .88rem; }
 .more { width: 100%; min-height: 44px; margin-top: 10px; border: 1px solid var(--field-outline); border-radius: 11px; background: var(--surface); color: var(--text); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; }
 

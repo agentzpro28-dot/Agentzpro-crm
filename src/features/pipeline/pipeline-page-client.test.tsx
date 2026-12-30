@@ -69,6 +69,16 @@ describe("the board", () => {
     expect(new URLSearchParams(boards().at(-1)!.url.split("?")[1]).get("limits")).toBe('{"New":100}');
   });
 
+  it("does not call the Lost column empty while its leads have not been read", async () => {
+    render(<PipelinePageClient />);
+    await settle();
+    status = 500;
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show lost" }));
+    await settle();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Lost" })).toBeNull();
+  });
+
   it("a failed load can be tried again, and a failed refresh keeps the board", async () => {
     status = 500;
     render(<PipelinePageClient />);

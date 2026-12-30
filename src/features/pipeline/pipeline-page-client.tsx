@@ -49,7 +49,7 @@ export function PipelinePageClient() {
     if (card && LEAD_STAGES[card.status] !== stage) move(card, STAGE_ENTRY[stage]);
   }
 
-  const stages: readonly LeadStage[] = includeLost ? ALL_STAGES : BOARD_STAGES;
+  const stages: readonly LeadStage[] = includeLost && data?.withLost ? ALL_STAGES : BOARD_STAGES;
   const openValue = BOARD_STAGES.reduce((total, stage) => total + (stage === "Won" ? 0 : data?.columns[stage]?.budget ?? 0), 0);
 
   return <div className={`mvp-leads ${styles.page}`}>
@@ -71,16 +71,18 @@ export function PipelinePageClient() {
         const column = data.columns[stage] ?? { count: 0, budget: 0, cards: [] };
         return <section key={stage} className={styles.column} data-stage={stage} data-over={(dragged && over === stage) || undefined} aria-label={stage}
           onDragOver={(event) => { if (!dragged) return; event.preventDefault(); if (over !== stage) setOver(stage); }} onDrop={(event) => drop(event, stage)}>
-          <h2><span>{stage}</span><span>{column.count}</span></h2>
-          <p className={styles.sum}>{formatRupees(column.budget)}</p>
-          {column.cards.length === 0 ? <p className={styles.empty}>No leads here</p> : <ul className={styles.cards}>
-            {column.cards.map((card) => <Card key={card.leadId} card={card} stage={stage} dragging={dragged?.leadId === card.leadId}
-              onOpen={() => setOpen({ card })} onMove={(status) => move(card, status)} onDragStart={() => { hold(true); setDragged(card); }} onDragEnd={endDrag} />)}
-          </ul>}
-          {column.count > column.cards.length && column.cards.length > 0 ? (column.cards.length < COLUMN_MAX
-            ? <button type="button" className={styles.more} aria-label={`Show more in ${stage}`}
-              onClick={() => setLimits((current) => ({ ...current, [stage]: Math.min((current[stage] ?? COLUMN_PAGE) + COLUMN_PAGE, COLUMN_MAX) }))}>Show more</button>
-            : <p className={styles.empty}>Showing the first {COLUMN_MAX}. Find the others on the Leads page.</p>) : null}
+          <div className={styles.panel}>
+            <h2><span>{stage}</span><span>{column.count}</span></h2>
+            <p className={styles.sum}>{formatRupees(column.budget)}</p>
+            {column.cards.length === 0 ? <p className={styles.empty}>No leads here</p> : <ul className={styles.cards}>
+              {column.cards.map((card) => <Card key={card.leadId} card={card} stage={stage} dragging={dragged?.leadId === card.leadId}
+                onOpen={() => setOpen({ card })} onMove={(status) => move(card, status)} onDragStart={() => { hold(true); setDragged(card); }} onDragEnd={endDrag} />)}
+            </ul>}
+            {column.count > column.cards.length && column.cards.length > 0 ? (column.cards.length < COLUMN_MAX
+              ? <button type="button" className={styles.more} aria-label={`Show more in ${stage}`}
+                onClick={() => setLimits((current) => ({ ...current, [stage]: Math.min((current[stage] ?? COLUMN_PAGE) + COLUMN_PAGE, COLUMN_MAX) }))}>Show more</button>
+              : <p className={styles.empty}>Showing the first {COLUMN_MAX}. Find the others on the Leads page.</p>) : null}
+          </div>
         </section>;
       })}
     </div>}
