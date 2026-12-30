@@ -401,3 +401,88 @@ describe("live stream health for /leads", () => {
     expect(result.current()).toBe(false);
   });
 });
+
+describe("reminders while the live stream is down", () => {
+  const CLOSED = 2;
+  const notificationLoads = () => fetchMock.mock.calls.filter(([url]) => url === "/api/notifications").length;
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const goLive = async () => { act(() => { stream().emit("ready"); stream().emit("status", { state: "live" }); }); await settle(); };
+  /** The server refused the stream (429): the browser gives up on it for good. */
+  const refuse = () => act(() => { Object.assign(stream(), { readyState: CLOSED }); stream().fail(); });
+  const setHidden = (hidden: boolean) => act(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const start = async () => { render(<TaskAlertsProvider><main /></TaskAlertsProvider>); await settle(); };
+
+  it("opens a refused stream again within a minute and still shows the reminder that was missed", async () => {
+    await start();
+    refuse();
+    items = [alert("missed")];
+    await wait(60_000);
+    expect(cards()).toHaveLength(1);
+    expect(FakeEventSource.instances).toHaveLength(2);
+    await goLive();
+    const loads = notificationLoads();
+    await wait(300_000);
+    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(notificationLoads()).toBe(loads);
+  });
+
+  it("checks reminders on a degraded stream without opening a second one", async () => {
+    await start();
+    await goLive();
+    act(() => stream().emit("status", { state: "degraded" }));
+    items = [alert("missed")];
+    await wait(60_000);
+    expect(cards()).toHaveLength(1);
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it("leaves a stream alone that the browser is already reconnecting", async () => {
+    await start();
+    act(() => { Object.assign(stream(), { readyState: 0 }); stream().fail(); });
+    await wait(180_000);
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it("sends nothing extra while the stream is up", async () => {
+    await start();
+    await goLive();
+    const loads = notificationLoads();
+    await wait(300_000);
+    expect(notificationLoads()).toBe(loads);
+  });
+
+  it("sends nothing while the tab is hidden, and catches up on return", async () => {
+    await start();
+    refuse();
+    setHidden(true);
+    const loads = notificationLoads();
+    await wait(300_000);
+    expect(notificationLoads()).toBe(loads);
+    expect(FakeEventSource.instances).toHaveLength(1);
+    setHidden(false);
+    await settle();
+    expect(notificationLoads()).toBe(loads + 1);
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
+  it("stops after a signed-out answer until the tab comes back, and leaves no timer behind", async () => {
+    const { unmount } = render(<TaskAlertsProvider><main /></TaskAlertsProvider>);
+    await settle();
+    refuse();
+    fetchMock.mockImplementationOnce(async () => new Response("{}", { status: 401 }));
+    await wait(60_000);
+    const loads = notificationLoads();
+    const opened = FakeEventSource.instances.length;
+    await wait(300_000);
+    expect(notificationLoads()).toBe(loads);
+    expect(FakeEventSource.instances).toHaveLength(opened);
+    setHidden(true); setHidden(false);
+    await settle();
+    expect(notificationLoads()).toBe(loads + 1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

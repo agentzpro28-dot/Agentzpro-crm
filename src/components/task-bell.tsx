@@ -24,6 +24,11 @@ export { LEADS_CHANGED_EVENT };
  * quiet this long; a connection that died without an error counts as down after it.
  */
 const LIVE_STREAM_QUIET_MS = 330_000;
+/**
+ * While the live stream is down and the tab is visible, reminders are read this often instead. A stream the browser gave
+ * up on (the server refused it) is opened again at the same moment, because an EventSource never retries a refusal.
+ */
+const STREAM_DOWN_CHECK_MS = 60_000;
 /** EventSource.CLOSED, kept here so the shell never reads the global (tests remove it on teardown). */
 const EVENT_SOURCE_CLOSED = 2;
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
@@ -80,11 +85,14 @@ export function TaskAlertsProvider({ children }: Readonly<{ children: React.Reac
   const [toasts, setToasts] = useState<TaskNotification[]>([]);
   const known = useRef<Set<string> | null>(null);
   const streamUp = useRef(false);
+  /** The last read was refused as signed out: the backup check stops until the tab comes back into view. */
+  const signedOut = useRef(false);
   const isStreamUp = useCallback(() => streamUp.current, []);
 
   const load = useCallback(async (announce: boolean) => {
     try {
       const response = await fetch("/api/notifications");
+      signedOut.current = response.status === 401;
       if (!response.ok) return;
       const next = await response.json() as Feed;
       const seen = known.current;
@@ -158,10 +166,22 @@ export function TaskAlertsProvider({ children }: Readonly<{ children: React.Reac
       window.dispatchEvent(new Event(TASKS_CHANGED_EVENT));
       window.dispatchEvent(new Event(LEADS_CHANGED_EVENT));
     };
+    // The backup while the stream is down. It sends nothing while the stream is up, while the tab is hidden (the return
+    // catches up above) or once signed out, and leaves a stream alone that the browser is reconnecting by itself.
+    let backup: ReturnType<typeof setTimeout> | undefined;
+    const armBackup = () => {
+      backup = setTimeout(() => {
+        armBackup();
+        if (streamUp.current || document.hidden || signedOut.current) return;
+        if (!source || source.readyState === EVENT_SOURCE_CLOSED) open();
+        void load(true);
+      }, STREAM_DOWN_CHECK_MS);
+    };
+    armBackup();
     // Opened even in a tab that starts in the background, so its first new lead can raise the pop-up too.
     open();
     document.addEventListener("visibilitychange", onVisibility);
-    return () => { clearTimeout(first); document.removeEventListener("visibilitychange", onVisibility); source?.close(); markDown(); };
+    return () => { clearTimeout(first); clearTimeout(backup); document.removeEventListener("visibilitychange", onVisibility); source?.close(); markDown(); };
   }, [load]);
 
   // Browser push: offered only where the browser supports it and the member has not decided yet.
