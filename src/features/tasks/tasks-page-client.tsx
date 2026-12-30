@@ -121,6 +121,9 @@ export function TasksPageClient() {
     };
   }, [load]);
 
+  // Stable on purpose: the drawer moves the focus to its Close button whenever it is given a new close handler.
+  const closeDrawer = useCallback(() => { setOpen(null); void load(false); }, [load]);
+
   const counts = data?.counts;
   const countOf = (tab: TaskBucket) => (counts ? counts[tab] : null);
   const drawerLead: DrawerLead | null = open ? {
@@ -165,7 +168,7 @@ export function TasksPageClient() {
           : <span className={bucket === "overdue" ? "mvp-tasks__overdue" : undefined}>{relativeDue(task.dueAt)}</span>}</td>
       </tr>)}
     </tbody></table></section>
-    {drawerLead && data ? <LeadDrawer key={drawerLead.id} lead={drawerLead} timezone={data.timezone} onClose={() => { setOpen(null); void load(false); }}
+    {drawerLead && data ? <LeadDrawer key={drawerLead.id} lead={drawerLead} timezone={data.timezone} onClose={closeDrawer}
       onStatusChange={() => void load(false)} onOpenTaskChange={() => void load(false)} /> : null}
   </div>;
 }
