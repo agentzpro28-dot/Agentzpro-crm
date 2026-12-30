@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 const EFFECTIVE_DATE = "September 14, 2026";
-const LAST_UPDATED = "November 30, 2026";
+const LAST_UPDATED = "December 30, 2026";
 const GOOGLE_USER_DATA_POLICY_URL = "https://developers.google.com/terms/api-services-user-data-policy";
 
 const TOC = [
@@ -423,9 +423,9 @@ export default function PrivacyPolicyPage() {
                       encrypted for that browser; and
                     </li>
                     <li>
-                      <strong>Portkey</strong>, an AI gateway that passes a lead to an AI model provider (Google Gemini
-                      models) to produce the AI label described in Section 4. Before anything is sent, we replace the
-                      name, email address and phone number from the form&apos;s contact fields (full name, first and
+                      <strong>OpenRouter</strong>, an AI gateway that passes a lead to an AI model provider (Google Gemini
+                      models, or OpenAI models as a backup) to produce the AI label described in Section 4. Before anything
+                      is sent, we replace the name, email address and phone number from the form&apos;s contact fields (full name, first and
                       last name, email and phone number) with placeholders such as [NAME], [EMAIL] and [PHONE],
                       including anywhere those same details are repeated in other answers. Only the remaining form
                       answers, the ad name and the lead&apos;s current status are sent. For a Google Ads lead, the ad
@@ -509,8 +509,8 @@ export default function PrivacyPolicyPage() {
               <h3 className={styles.subheading}>6.4 Who we share Google data with</h3>
               <p>
                 We transfer Google user data only to the service providers in Section 5 that we need to run the features
-                above: Supabase (storage), Vercel (hosting) and, for the AI label, Portkey and Google Gemini (campaign
-                and ad group names only). We transfer it otherwise only for security purposes (for example,
+                above: Supabase (storage), Vercel (hosting) and, for the AI label, OpenRouter with Google Gemini or OpenAI
+                (campaign and ad group names only). We transfer it otherwise only for security purposes (for example,
                 investigating abuse), to comply with applicable law, or as part of a merger, acquisition or sale of
                 assets after getting your explicit prior consent.
               </p>

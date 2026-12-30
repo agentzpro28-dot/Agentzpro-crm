@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiClassificationError, classifyLead } from "@/lib/server/label-ai-client";
 
 vi.mock("@/lib/server/ai-env", () => ({
-  getAiEnv: () => ({ PORTKEY_API_KEY: "test-key", PORTKEY_CONFIG_ID: "test-config" }),
+  getAiEnv: () => ({ OPENROUTER_API_KEY: "test-key" }),
 }));
 
 const fetchMock = vi.fn();
@@ -23,14 +23,62 @@ function respondWithContent(content: string, status = 200): Response {
 const input = { redactedFields: [{ name: "budget", values: ["50 lakh"] }], adName: "Spring Sale", status: "New Lead" };
 
 describe("classifyLead", () => {
-  it("sends the Portkey headers and returns a valid classification", async () => {
+  it("asks OpenRouter for Gemini with OpenAI as the backup, only at companies that do not keep the data", async () => {
     fetchMock.mockResolvedValue(respondWithContent(JSON.stringify({ label: "Hot", confidence: 0.87, reason: "Ready to buy" })));
     const result = await classifyLead(input);
     expect(result).toEqual({ label: "Hot", confidence: 0.87, reason: "Ready to buy" });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe("https://api.portkey.ai/v1/chat/completions");
-    expect((init.headers as Record<string, string>)["x-portkey-api-key"]).toBe("test-key");
-    expect((init.headers as Record<string, string>)["x-portkey-config"]).toBe("test-config");
+    expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer test-key");
+    const body = JSON.parse(init.body as string);
+    expect(body).toMatchObject({
+      models: ["google/gemini-3.6-flash", "openai/gpt-5.6-luna"],
+      reasoning: { effort: "low" },
+      max_tokens: 4_000,
+      provider: { only: ["google-vertex", "google-ai-studio", "openai"], data_collection: "deny", require_parameters: true },
+      response_format: { type: "json_schema", json_schema: { strict: true, schema: { properties: { label: { enum: ["Hot", "Warm", "Cold"] } }, additionalProperties: false } } },
+    });
+    // Google Vertex and OpenAI do not take a temperature: with require_parameters it would rule them out.
+    expect(Object.keys(body).sort()).toEqual(["max_tokens", "messages", "models", "provider", "reasoning", "response_format"]);
+  });
+
+  it("starts with the other model on every second try", async () => {
+    fetchMock.mockImplementation(async () => respondWithContent(JSON.stringify({ label: "Hot", confidence: 0.9, reason: "x" })));
+    for (const attempt of [1, 2, 3, 4]) await classifyLead(input, attempt);
+    const first = fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string).models[0]);
+    expect(first).toEqual(["google/gemini-3.6-flash", "openai/gpt-5.6-luna", "google/gemini-3.6-flash", "openai/gpt-5.6-luna"]);
+  });
+
+  it.each([
+    ["at the top", { error: { code: 429, message: "slow down" } }, "AI_GATEWAY_HTTP_429"],
+    ["on the answer, next to half a reply", { choices: [{ error: { code: 503 }, message: { content: '{"label":"Hot"' } }] }, "AI_GATEWAY_HTTP_503"],
+    ["without a number", { error: { code: "server_error" } }, "AI_GATEWAY_HTTP_502"],
+  ])("reads an error inside a 200 reply: %s", async (_case, reply, code) => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(reply), { status: 200 }));
+    await expect(classifyLead(input)).rejects.toMatchObject({ retryable: true, code });
+  });
+
+  it("gives up after 20 seconds, also when the reply starts and then stalls", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementation(async (_url: string, init: RequestInit) => new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("{"));
+          init.signal!.addEventListener("abort", () => controller.error(new DOMException("Aborted", "AbortError")));
+        },
+      }), { status: 200 }));
+      const outcome = expect(classifyLead(input)).rejects.toMatchObject({ retryable: true, code: "AI_REQUEST_TIMEOUT" });
+      await vi.advanceTimersByTimeAsync(20_000);
+      await outcome;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("treats a reply without an answer as malformed", async () => {
+    fetchMock.mockResolvedValue(new Response("<html>", { status: 200 }));
+    await expect(classifyLead(input)).rejects.toMatchObject({ retryable: true, code: "AI_RESPONSE_MALFORMED" });
   });
 
   it("never includes redacted lead data verbatim in a way that loses fields", async () => {

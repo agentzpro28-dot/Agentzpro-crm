@@ -4,12 +4,16 @@ import { z } from "zod";
 import { getAiEnv } from "@/lib/server/ai-env";
 import type { LeadField } from "@/lib/server/lead-redaction";
 
-const PORTKEY_CHAT_COMPLETIONS_URL = "https://api.portkey.ai/v1/chat/completions";
-// Backstop only. The user's Portkey config carries its own per-target
-// request_timeout (set manually in the Portkey dashboard, see the pipeline
-// plan's Step 0); this just bounds the whole call, including whatever
-// fallback/retry chain Portkey runs underneath, from this process's side.
+const CHAT_COMPLETIONS_URL = "https://openrouter.ai/api/v1/chat/completions";
+/** In order: OpenRouter tries the next one when the first is down, rate limited or refuses. */
+const MODELS = ["google/gemini-3.6-flash", "openai/gpt-5.6-luna"] as const;
+/** The companies that may run them. The privacy policy (Sections 5 and 6.4) names exactly these. */
+const PROVIDERS = ["google-vertex", "google-ai-studio", "openai"] as const;
+// Bounds the whole call, including OpenRouter's fallback and reading the reply.
 const REQUEST_TIMEOUT_MS = 20_000;
+// Room for the model's reasoning plus the short JSON reply. Always sent: without it OpenRouter reserves credit for the
+// model's full output length and can refuse a small balance (402).
+const MAX_OUTPUT_TOKENS = 4_000;
 
 const LEAD_LABEL_VALUES = ["Hot", "Warm", "Cold"] as const;
 
@@ -32,12 +36,26 @@ const classificationResponseSchema = z.object({
 
 export type LeadClassification = z.infer<typeof classificationResponseSchema>;
 
-/**
- * Belt-and-suspenders alongside the Portkey output guardrail: the guardrail
- * is configured (manually, in Portkey) to deny a malformed response before
- * it ever reaches this process, but this client never trusts that as the
- * only line of defence — every response is independently re-validated here.
- */
+// The reply format the model is held to. The answer is still checked against classificationResponseSchema below:
+// OpenRouter's guardrails look at what is sent, never at the reply.
+const RESPONSE_FORMAT = {
+  type: "json_schema",
+  json_schema: {
+    name: "lead_label",
+    strict: true,
+    schema: {
+      type: "object",
+      properties: {
+        label: { type: "string", enum: LEAD_LABEL_VALUES },
+        confidence: { type: "number", description: "Between 0 and 1" },
+        reason: { type: "string", description: "Under 200 characters, mentioning the score" },
+      },
+      required: ["label", "confidence", "reason"],
+      additionalProperties: false,
+    },
+  },
+} as const;
+
 export class AiClassificationError extends Error {
   public readonly code: string;
   public readonly retryable: boolean;
@@ -80,47 +98,35 @@ const SYSTEM_PROMPT = [
   "Keep the reason under 200 characters.",
 ].join(" ");
 
-export async function classifyLead(input: LeadClassificationInput): Promise<LeadClassification> {
-  const environment = getAiEnv();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+/**
+ * `attempt` is the lead's try number, from 1. OpenRouter switches models by itself when one fails, but not when it is
+ * merely too slow for our timeout or answers with something unusable. So every second try starts with the other model.
+ */
+export async function classifyLead(input: LeadClassificationInput, attempt = 1): Promise<LeadClassification> {
+  const payload = await requestCompletion(JSON.stringify({
+    models: attempt % 2 === 0 ? [...MODELS].reverse() : MODELS,
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: buildUserPrompt(input) },
+    ],
+    response_format: RESPONSE_FORMAT,
+    reasoning: { effort: "low" },
+    max_tokens: MAX_OUTPUT_TOKENS,
+    provider: {
+      only: PROVIDERS,
+      // Never a company that may store the lead's answers or train on them.
+      data_collection: "deny",
+      // Only where the reply format above is enforced, instead of silently ignored.
+      require_parameters: true,
+    },
+  }));
 
-  let response: Response;
-  try {
-    response = await fetch(PORTKEY_CHAT_COMPLETIONS_URL, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-portkey-api-key": environment.PORTKEY_API_KEY,
-        "x-portkey-config": environment.PORTKEY_CONFIG_ID,
-      },
-      body: JSON.stringify({
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildUserPrompt(input) },
-        ],
-      }),
-      signal: controller.signal,
-      cache: "no-store",
-    });
-  } catch (error) {
-    throw new AiClassificationError("The classification request could not reach the AI gateway.", {
-      code: error instanceof Error && error.name === "AbortError" ? "AI_REQUEST_TIMEOUT" : "AI_NETWORK_FAILURE",
-      retryable: true,
-    });
-  } finally {
-    clearTimeout(timeout);
-  }
+  // An error while the model was answering arrives inside a 200 reply.
+  const choice = payload?.choices?.[0];
+  const failure = payload?.error ?? choice?.error;
+  if (failure) throw httpError(typeof failure.code === "number" ? failure.code : 502);
 
-  if (!response.ok) {
-    throw new AiClassificationError(`The AI gateway returned HTTP ${response.status}.`, {
-      code: `AI_GATEWAY_HTTP_${response.status}`,
-      retryable: true,
-    });
-  }
-
-  const payload = (await response.json().catch(() => null)) as { choices?: Array<{ message?: { content?: string } }> } | null;
-  const content = payload?.choices?.[0]?.message?.content;
+  const content = choice?.message?.content;
   if (typeof content !== "string") {
     throw new AiClassificationError("The AI gateway response did not include a message.", { code: "AI_RESPONSE_MALFORMED", retryable: true });
   }
@@ -136,6 +142,45 @@ export async function classifyLead(input: LeadClassificationInput): Promise<Lead
   }
 
   return result.data;
+}
+
+type CompletionPayload = {
+  error?: { code?: unknown } | null;
+  choices?: Array<{ error?: { code?: unknown } | null; message?: { content?: unknown } }>;
+};
+
+/** Sends the request and reads the whole reply inside one timeout: a reply that stalls halfway must end too. */
+async function requestCompletion(body: string): Promise<CompletionPayload | null> {
+  const { OPENROUTER_API_KEY } = getAiEnv();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let status: number;
+  let text: string;
+  try {
+    const response = await fetch(CHAT_COMPLETIONS_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${OPENROUTER_API_KEY}` },
+      body,
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    status = response.status;
+    text = response.ok ? await response.text() : "";
+    if (!response.ok) void response.body?.cancel().catch(() => {});
+  } catch {
+    throw new AiClassificationError("The classification request could not reach the AI gateway.", {
+      code: controller.signal.aborted ? "AI_REQUEST_TIMEOUT" : "AI_NETWORK_FAILURE",
+      retryable: true,
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (status < 200 || status > 299) throw httpError(status);
+  return (parseJsonObject(text) ?? null) as CompletionPayload | null;
+}
+
+function httpError(status: number): AiClassificationError {
+  return new AiClassificationError(`The AI gateway returned HTTP ${status}.`, { code: `AI_GATEWAY_HTTP_${status}`, retryable: true });
 }
 
 /** Some models wrap their JSON in a ```json ... ``` markdown fence despite the prompt; unwrap it. */
