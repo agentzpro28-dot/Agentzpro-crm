@@ -70,3 +70,15 @@ export function defaultDueChoice(timezone: string, now: Date = new Date()): { pr
   if (hour >= 23) return { preset: "tomorrow", time: "00:00" };
   return { preset: "today", time: `${String(hour + 1).padStart(2, "0")}:00` };
 }
+
+export const DUE_IN_PAST_MESSAGE = "Pick a due time later than now.";
+
+/** Both inputs filled with a real date and time (an emptied date or time input gives ""). */
+export function isDueChoice(date: string, time: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && TIME_PATTERN.test(time);
+}
+
+/** True when the instant is now or already gone; a due time must be later than now. */
+export function isNotFuture(instant: Date): boolean {
+  return instant.getTime() <= Date.now();
+}

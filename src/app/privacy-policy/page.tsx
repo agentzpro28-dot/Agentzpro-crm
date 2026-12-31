@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 const EFFECTIVE_DATE = "September 14, 2026";
-const LAST_UPDATED = "December 30, 2026";
+const LAST_UPDATED = "December 31, 2026";
 const GOOGLE_USER_DATA_POLICY_URL = "https://developers.google.com/terms/api-services-user-data-policy";
 
 const TOC = [
@@ -379,10 +379,15 @@ export default function PrivacyPolicyPage() {
                 <li>receive, show and organise each company&apos;s leads, and let its team update, assign and follow up on them;</li>
                 <li>show which campaign, ad group or ad each lead came from;</li>
                 <li>
-                  give each lead from Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home, RoofandFloor or a company&apos;s webhook an AI label (Hot, Warm or Cold) to help the company decide who
+                  give each lead from Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home, RoofandFloor or a company&apos;s webhook an AI score with short reasons and a label (Hot, Warm or Cold) to help the company decide who
                   to contact first. Before
                   a lead is labelled, we remove the name, email address and phone number from the form&apos;s contact
                   fields, as described in Section 5;
+                </li>
+                <li>
+                  when a team member presses an AI button, read the call note they typed to suggest key points and the
+                  next task, or read the message they pasted to fill in a new lead&apos;s form. The team member checks
+                  the result before anything is saved, as described in Section 5;
                 </li>
                 <li>send task reminders, account emails and team invitations;</li>
                 <li>process subscription payments;</li>
@@ -424,14 +429,19 @@ export default function PrivacyPolicyPage() {
                     </li>
                     <li>
                       <strong>OpenRouter</strong>, an AI gateway that passes a lead to an AI model provider (Google Gemini
-                      models, or OpenAI models as a backup) to produce the AI label described in Section 4. Before anything
+                      models, or OpenAI models as a backup) to produce the AI score and label described in Section 4. Before anything
                       is sent, we replace the name, email address and phone number from the form&apos;s contact fields (full name, first and
                       last name, email and phone number) with placeholders such as [NAME], [EMAIL] and [PHONE],
                       including anywhere those same details are repeated in other answers. Only the remaining form
                       answers, the ad name and the lead&apos;s current status are sent. For a Google Ads lead, the ad
                       name is the campaign and ad group (or asset group) name. The model provider uses this data only
-                      to return the label and does not use it to train its models. The label is shown only to the
-                      company that owns the lead.
+                      to return the score, reasons and label and does not use it to train its models. They are shown only to the
+                      company that owns the lead. OpenRouter and the same model providers also read a call note or a
+                      pasted message when a team member presses an AI button. Before a note is sent, we replace the lead&apos;s
+                      name and the phone numbers and email addresses we find in it with the same placeholders. Before a pasted
+                      message is sent, we replace the phone numbers and email addresses we find in it; the rest of the message,
+                      including the buyer&apos;s name if it is written there, is sent so the name can be filled in. These
+                      texts are used only to return the suggestion, not to train models.
                     </li>
                   </ul>
                 </li>
@@ -495,7 +505,7 @@ export default function PrivacyPolicyPage() {
               <p>
                 We use Google user data only to provide and improve features that you can see in AgentzPro: showing
                 which Google account is connected, letting the owner choose Google Ads accounts, showing the campaign
-                and ad group each Google Ads lead came from, and the AI lead label described in Section 4.
+                and ad group each Google Ads lead came from, and the AI lead score and label described in Section 4.
               </p>
 
               <h3 className={styles.subheading}>6.3 How we store and protect Google data</h3>
@@ -509,7 +519,7 @@ export default function PrivacyPolicyPage() {
               <h3 className={styles.subheading}>6.4 Who we share Google data with</h3>
               <p>
                 We transfer Google user data only to the service providers in Section 5 that we need to run the features
-                above: Supabase (storage), Vercel (hosting) and, for the AI label, OpenRouter with Google Gemini or OpenAI
+                above: Supabase (storage), Vercel (hosting) and, for the AI score and label, OpenRouter with Google Gemini or OpenAI
                 (campaign and ad group names only). We transfer it otherwise only for security purposes (for example,
                 investigating abuse), to comply with applicable law, or as part of a merger, acquisition or sale of
                 assets after getting your explicit prior consent.

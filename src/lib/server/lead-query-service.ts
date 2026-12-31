@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { LeadAiScore } from "@/features/leads/ai-score";
 import { AppError } from "@/lib/server/app-error";
 import { getSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import type { TenantRequestContext } from "@/lib/server/tenant-context";
@@ -542,17 +543,47 @@ export interface LeadFormAnswer { name: string; values: string[] }
  * Every answer on one lead's Meta form, in the form's order, for the lead drawer. Read-only and tenant-scoped.
  * Name, email and phone are left out: the drawer already shows them, and they are the same keys
  * extract_meta_lead_contact_fields reads. Questions with no non-empty answer are skipped.
- * The need and budget the team typed in come along, so opening a lead stays one request.
+ * The need and budget the team typed in and the AI score come along, so opening a lead stays one request. A score that
+ * cannot be read never hides the answers.
  */
-export async function getLeadFormAnswers(context: TenantRequestContext, leadId: string): Promise<{ answers: LeadFormAnswer[]; details: LeadDetails }> {
-  const { data, error } = await getSupabaseAdminClient().from("lead_data")
-    .select("field_data,buyer_need,budget_from,budget_to")
-    .eq("tenant_id", context.tenantId)
-    .eq("id", leadId)
-    .maybeSingle();
-  if (error) throw new AppError("The form answers could not be loaded.", { status: 500, code: "LEAD_ANSWERS_FAILED" });
-  if (!data) throw new AppError("Lead not found for this tenant.", { status: 404, code: "LEAD_NOT_FOUND" });
-  return { answers: toFormAnswers(data.field_data), details: toLeadDetails(data) };
+export async function getLeadFormAnswers(context: TenantRequestContext, leadId: string): Promise<{ answers: LeadFormAnswer[]; details: LeadDetails; aiScore: LeadAiScore }> {
+  const db = getSupabaseAdminClient();
+  const [lead, classification] = await Promise.all([
+    db.from("lead_data")
+      .select("field_data,buyer_need,budget_from,budget_to,lead_source,label,label_source")
+      .eq("tenant_id", context.tenantId)
+      .eq("id", leadId)
+      .maybeSingle(),
+    db.from("lead_label_classifications")
+      .select("ai_label,ai_score,ai_reasons,ai_reason")
+      .eq("tenant_id", context.tenantId)
+      .eq("lead_id", leadId)
+      .maybeSingle(),
+  ]);
+  if (lead.error) throw new AppError("The form answers could not be loaded.", { status: 500, code: "LEAD_ANSWERS_FAILED" });
+  if (!lead.data) throw new AppError("Lead not found for this tenant.", { status: 404, code: "LEAD_NOT_FOUND" });
+  if (classification.error) console.error(JSON.stringify({ operation: "lead_ai_score", code: "AI_SCORE_QUERY_FAILED", database_code: classification.error.code }));
+  return {
+    answers: toFormAnswers(lead.data.field_data),
+    details: toLeadDetails(lead.data),
+    aiScore: classification.error ? { state: "unavailable" } : toAiScore(lead.data, classification.data),
+  };
+}
+
+function toAiScore(lead: { lead_source?: unknown; label?: unknown; label_source?: unknown }, row: { ai_label?: unknown; ai_score?: unknown; ai_reasons?: unknown; ai_reason?: unknown } | null): LeadAiScore {
+  const label = asNullableString(row?.ai_label);
+  if (label) {
+    const reasons = Array.isArray(row?.ai_reasons) ? row.ai_reasons.filter((reason): reason is string => typeof reason === "string") : [];
+    // A lead labelled before scores were kept has one sentence and no number.
+    const sentence = asNullableString(row?.ai_reason);
+    return {
+      state: "scored", label, score: typeof row?.ai_score === "number" ? row.ai_score : null,
+      reasons: reasons.length || !sentence ? reasons : [sentence],
+      teamLabel: lead.label_source === "telecaller" && lead.label !== label ? asNullableString(lead.label) : null,
+    };
+  }
+  if (lead.lead_source === "telecaller") return { state: "by_hand" };
+  return { state: lead.label_source === "telecaller" ? "team" : "waiting" };
 }
 
 function toFormAnswers(fieldData: unknown): LeadFormAnswer[] {

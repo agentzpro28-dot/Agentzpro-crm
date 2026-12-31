@@ -1,21 +1,24 @@
 "use client";
 
-import { CircleCheck, X } from "lucide-react";
+import { CircleCheck, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { AI_MESSAGE_MAX_LENGTH, type LeadFill } from "@/features/leads/ai-assist";
+import { BUYER_NEED_MAX_LENGTH, fromLakhs, toLakhs } from "@/features/leads/lead-details";
 import { CALL_IN_PHONE_MAX_LENGTH, CALL_IN_PHONE_MIN_DIGITS, CALL_IN_REF_LABELS, CALL_IN_TEXT_MAX_LENGTH, type CallInPlatform } from "@/features/leads/lead-options";
 import { OptionPicker } from "@/features/leads/option-picker";
 import { readError } from "@/features/leads/use-lead-filters";
 
-type Field = "leadName" | "phone" | "whatsapp" | "projectName";
+type Field = "leadName" | "phone" | "whatsapp" | "projectName" | "need" | "budgetFrom" | "budgetTo";
 type Values = Record<Field, string>;
 type FieldErrors = Partial<Record<Field | "cameFrom", string>>;
 
 /** GET /api/leads/telecaller/origins: the platforms connected right now, each with its named ads or campaigns. */
 export type CallInOrigins = { today: string; minDate: string; platforms: Array<{ id: CallInPlatform; label: string; refs: Array<{ id: string; name: string }> }> };
 
-const EMPTY: Values = { leadName: "", phone: "", whatsapp: "", projectName: "" };
+const EMPTY: Values = { leadName: "", phone: "", whatsapp: "", projectName: "", need: "", budgetFrom: "", budgetTo: "" };
 /** The ad / campaign picker's "Not sure" choice: saved as no ad. */
 const REF_NOT_SURE = "__not_sure__";
+const FILL_ERROR = "The message could not be read.";
 const hasEnoughDigits = (value: string) => value.replace(/\D/g, "").length >= CALL_IN_PHONE_MIN_DIGITS;
 
 export function validateCallInLead(values: Values): Partial<Record<Field, string>> {
@@ -24,6 +27,11 @@ export function validateCallInLead(values: Values): Partial<Record<Field, string
   if (!hasEnoughDigits(values.phone)) errors.phone = `Enter a phone number with at least ${CALL_IN_PHONE_MIN_DIGITS} digits.`;
   if (values.whatsapp.trim() && !hasEnoughDigits(values.whatsapp)) errors.whatsapp = `Enter a WhatsApp number with at least ${CALL_IN_PHONE_MIN_DIGITS} digits, or leave it empty.`;
   if (!values.projectName.trim()) errors.projectName = "Enter the project name.";
+  const from = fromLakhs(values.budgetFrom);
+  const to = fromLakhs(values.budgetTo);
+  if (from === undefined) errors.budgetFrom = "Enter lakhs as a number, for example 50.";
+  if (to === undefined) errors.budgetTo = "Enter lakhs as a number, for example 75.";
+  if (from && to && from > to) errors.budgetTo = "\"Budget to\" cannot be less than \"Budget from\".";
   return errors;
 }
 
@@ -48,6 +56,11 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
   const refLabelId = useId();
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const [values, setValues] = useState<Values>(EMPTY);
+  // What the boxes hold right now: an AI reply arrives after more may have been typed.
+  const valuesRef = useRef(values);
+  useEffect(() => { valuesRef.current = values; }, [values]);
+  /** What the AI put in each box from the last message. */
+  const filledByAi = useRef<Partial<Values>>({});
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -91,6 +104,30 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
     setFormError(null);
   };
 
+  /**
+   * Puts what the AI read into the boxes that are empty or still hold what the AI put there from an earlier message, so two
+   * buyers never mix. Nothing is saved, and nothing a person typed or corrected is replaced.
+   */
+  const applyFill = (fill: LeadFill) => {
+    const read: Values = {
+      ...EMPTY, leadName: fill.leadName ?? "", phone: fill.phone ?? "", projectName: fill.projectName ?? "",
+      need: fill.need ?? "", budgetFrom: toLakhs(fill.budgetFrom), budgetTo: toLakhs(fill.budgetTo),
+    };
+    const next = { ...valuesRef.current };
+    const byAi: Partial<Values> = {};
+    let filled = 0;
+    for (const field of Object.keys(read) as Field[]) {
+      if (next[field].trim() && next[field] !== filledByAi.current[field]) continue;
+      next[field] = read[field];
+      if (read[field]) { byAi[field] = read[field]; filled += 1; }
+    }
+    filledByAi.current = byAi;
+    setValues(next);
+    setErrors({});
+    setFormError(null);
+    return filled;
+  };
+
   const platforms = origins?.platforms ?? [];
   const chosenPlatform = platforms.find((platform) => platform.id === choice.platform);
   const refId = choice.ref;
@@ -102,6 +139,8 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
     if (platforms.length > 0 && !chosenPlatform) nextErrors.cameFrom = "Pick where the lead came from.";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
+    const budgetFrom = fromLakhs(values.budgetFrom);
+    const budgetTo = fromLakhs(values.budgetTo);
     setSaving(true);
     setFormError(null);
     try {
@@ -112,6 +151,9 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
           ...(chosenPlatform ? { cameFromPlatform: chosenPlatform.id } : {}),
           ...(chosenPlatform && refId && refId !== REF_NOT_SURE ? { cameFromRefId: refId } : {}),
           callDate,
+          ...(values.need.trim() ? { need: values.need.trim() } : {}),
+          ...(budgetFrom ? { budgetFrom } : {}),
+          ...(budgetTo ? { budgetTo } : {}),
         }),
       });
       if (!response.ok) {
@@ -139,9 +181,9 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
   };
   const onDateClick = (event: ReactMouseEvent<HTMLInputElement>) => openCalendar(event.currentTarget);
 
-  const input = (field: Field, label: string, options: { required?: boolean; type?: "text" | "tel"; maxLength: number; placeholder: string }) => <label className="mvp-call-in__field">
+  const input = (field: Field, label: string, options: { required?: boolean; type?: "text" | "tel"; decimal?: boolean; maxLength: number; placeholder: string }) => <label className="mvp-call-in__field">
     <span>{label}{options.required ? <em aria-hidden="true"> *</em> : <small> (optional)</small>}</span>
-    <input ref={field === "leadName" ? firstFieldRef : undefined} type={options.type ?? "text"} inputMode={options.type === "tel" ? "tel" : undefined}
+    <input ref={field === "leadName" ? firstFieldRef : undefined} type={options.type ?? "text"} inputMode={options.type === "tel" ? "tel" : options.decimal ? "decimal" : undefined}
       value={values[field]} maxLength={options.maxLength} placeholder={options.placeholder} required={options.required}
       aria-invalid={errors[field] ? true : undefined} onChange={(event) => update(field, event.target.value)} />
     {errors[field] ? <span className="mvp-call-in__error" role="alert">{errors[field]}</span> : null}
@@ -157,10 +199,16 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
         <button type="button" className="mvp-dropdown-close" aria-label="Close" disabled={saving} onClick={onClose}><X size={14} /></button>
       </div>
       <form className="mvp-call-in__form" noValidate onSubmit={(event) => void submit(event)}>
+        <MessageFill disabled={saving} onFill={applyFill} />
         {input("leadName", "Lead Name", { required: true, maxLength: CALL_IN_TEXT_MAX_LENGTH, placeholder: "Full name" })}
         {input("phone", "Phone", { required: true, type: "tel", maxLength: CALL_IN_PHONE_MAX_LENGTH, placeholder: "10-digit mobile number" })}
         {input("whatsapp", "WhatsApp", { type: "tel", maxLength: CALL_IN_PHONE_MAX_LENGTH, placeholder: "WhatsApp number" })}
         {input("projectName", "Project Name", { required: true, maxLength: CALL_IN_TEXT_MAX_LENGTH, placeholder: "Project the lead asked about" })}
+        {input("need", "Need", { maxLength: BUYER_NEED_MAX_LENGTH, placeholder: "2 BHK, Tambaram" })}
+        <div className="mvp-call-in__pair">
+          {input("budgetFrom", "Budget from, lakhs", { decimal: true, maxLength: 15, placeholder: "50" })}
+          {input("budgetTo", "Budget to, lakhs", { decimal: true, maxLength: 15, placeholder: "75" })}
+        </div>
         {platforms.length === 1 ? <div className="mvp-call-in__field">
           <span id={cameFromLabelId}>Came from</span>
           <div className="mvp-settings-input mvp-call-in__fixed" aria-labelledby={cameFromLabelId}>{platforms[0].label}</div>
@@ -192,6 +240,44 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
         </div>
       </form>
     </div>
+  </div>;
+}
+
+/** Paste a message and let AI fill the form. A reply that comes after the message was changed is dropped. */
+function MessageFill({ disabled, onFill }: { disabled: boolean; onFill: (fill: LeadFill) => number }) {
+  const id = useId();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  // Counts up whenever the message changes or the form closes; a reply is used only when its number is still current.
+  const turn = useRef(0);
+  useEffect(() => () => { turn.current += 1; }, []);
+
+  async function fill() {
+    const mine = ++turn.current;
+    setBusy(true); setError(null); setResult(null);
+    try {
+      const response = await fetch("/api/leads/telecaller/fill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: text.trim() }) });
+      if (!response.ok) throw new Error(await readError(response, FILL_ERROR));
+      const read = await response.json() as LeadFill;
+      if (mine !== turn.current) return;
+      const filled = onFill(read);
+      setResult(filled === 0 ? "Nothing found in the message to fill in." : read.morePhones ? "Filled by AI. More than one phone number found, check it before saving." : "Filled by AI. Check it before saving.");
+    } catch (cause) {
+      if (mine === turn.current) setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : FILL_ERROR);
+    } finally {
+      if (mine === turn.current) setBusy(false);
+    }
+  }
+
+  return <div className="mvp-call-in__message">
+    <label htmlFor={id}>Message <small>(optional)</small></label>
+    <textarea id={id} className="mvp-settings-input mvp-lead-drawer__textarea" rows={3} maxLength={AI_MESSAGE_MAX_LENGTH} value={text} disabled={disabled} placeholder="Paste the buyer's message"
+      onChange={(event) => { turn.current += 1; setText(event.target.value); setBusy(false); setError(null); setResult(null); }} />
+    <button type="button" className="mvp-task-button mvp-ai-button" disabled={disabled || busy || !text.trim()} onClick={() => void fill()}><Sparkles size={15} aria-hidden="true" />{busy ? "Reading..." : "Fill the form with AI"}</button>
+    {error ? <div className="mvp-inline-error" role="alert">{error}</div> : null}
+    <p role="status" className="mvp-ai-status">{result}</p>
   </div>;
 }
 

@@ -35,16 +35,16 @@ describe("LabelClassificationService", () => {
       if (name === "claim_due_label_classification") return { data: claimed, error: null };
       return { data: true, error: null };
     });
-    vi.mocked(classifyLead).mockResolvedValue({ label: "Hot", confidence: 0.9, reason: "Ready to buy" });
+    vi.mocked(classifyLead).mockResolvedValue({ label: "Hot", score: 80, confidence: 0.9, reasons: ["Ready to buy"] });
 
     await new LabelClassificationService().processDue(1);
 
     expect(mocks.rpc).toHaveBeenCalledWith("recover_label_classifications");
     expect(mocks.rpc).toHaveBeenCalledWith("backfill_missing_label_classifications");
     expect(classifyLead).toHaveBeenCalledWith({ redactedFields: lead.field_data, adName: "Spring Sale", status: "New Lead" }, claimed.retry_count);
-    expect(mocks.rpc).toHaveBeenCalledWith("complete_label_classification", {
+    expect(mocks.rpc).toHaveBeenCalledWith("complete_scored_label_classification", {
       p_lead_id: "lead-1", p_tenant_id: "tenant-1", p_claim_token: "claim-1",
-      p_ai_label: "Hot", p_ai_confidence: 0.9, p_ai_reason: "Ready to buy",
+      p_ai_label: "Hot", p_ai_confidence: 0.9, p_ai_reason: "Ready to buy", p_ai_score: 80, p_ai_reasons: ["Ready to buy"],
     });
   });
 
@@ -61,7 +61,7 @@ describe("LabelClassificationService", () => {
         error: null,
       }),
     });
-    vi.mocked(classifyLead).mockResolvedValue({ label: "Warm", confidence: 0.5, reason: "x" });
+    vi.mocked(classifyLead).mockResolvedValue({ label: "Warm", score: 45, confidence: 0.5, reasons: ["x"] });
 
     await new LabelClassificationService().processDue(1);
 
@@ -111,12 +111,12 @@ describe("LabelClassificationService", () => {
         error: null,
       }),
     });
-    vi.mocked(classifyLead).mockResolvedValue({ label: "Hot", confidence: 0.8, reason: "Buying within a month" });
+    vi.mocked(classifyLead).mockResolvedValue({ label: "Hot", score: 80, confidence: 0.8, reasons: ["Buying within a month"] });
 
     await new LabelClassificationService().processDue(1);
 
     expect(vi.mocked(classifyLead).mock.calls[0][0].redactedFields).toHaveLength(9);
-    expect(mocks.rpc).toHaveBeenCalledWith("complete_label_classification", expect.objectContaining({ p_lead_id: "lead-1", p_ai_label: "Hot" }));
+    expect(mocks.rpc).toHaveBeenCalledWith("complete_scored_label_classification", expect.objectContaining({ p_lead_id: "lead-1", p_ai_label: "Hot" }));
     expect(mocks.rpc).not.toHaveBeenCalledWith("schedule_label_classification_retry", expect.anything());
   });
 
@@ -130,12 +130,12 @@ describe("LabelClassificationService", () => {
       eq: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: { ...lead, field_data: null }, error: null }),
     });
-    vi.mocked(classifyLead).mockResolvedValue({ label: "Cold", confidence: 0.6, reason: "No answers" });
+    vi.mocked(classifyLead).mockResolvedValue({ label: "Cold", score: 10, confidence: 0.6, reasons: ["No answers"] });
 
     await new LabelClassificationService().processDue(1);
 
     expect(classifyLead).toHaveBeenCalledWith({ redactedFields: [], adName: "Spring Sale", status: "New Lead" }, claimed.retry_count);
-    expect(mocks.rpc).toHaveBeenCalledWith("complete_label_classification", expect.objectContaining({ p_ai_label: "Cold" }));
+    expect(mocks.rpc).toHaveBeenCalledWith("complete_scored_label_classification", expect.objectContaining({ p_ai_label: "Cold" }));
   });
 
   it("keeps working through other tenants' leads when one lead's retry cannot be recorded", async () => {
@@ -149,11 +149,11 @@ describe("LabelClassificationService", () => {
     });
     vi.mocked(classifyLead)
       .mockRejectedValueOnce(new Error("gateway down"))
-      .mockResolvedValueOnce({ label: "Warm", confidence: 0.5, reason: "Some interest" });
+      .mockResolvedValueOnce({ label: "Warm", score: 45, confidence: 0.5, reasons: ["Some interest"] });
 
     await expect(new LabelClassificationService().processDue(5)).resolves.toBeUndefined();
 
-    expect(mocks.rpc).toHaveBeenCalledWith("complete_label_classification", expect.objectContaining({ p_lead_id: "lead-2", p_tenant_id: "tenant-2" }));
+    expect(mocks.rpc).toHaveBeenCalledWith("complete_scored_label_classification", expect.objectContaining({ p_lead_id: "lead-2", p_tenant_id: "tenant-2" }));
     expect(consoleError).toHaveBeenCalledWith(JSON.stringify({ operation: "label_classification_worker", code: "RETRY_RECORD_FAILED", lead_id: "lead-1", tenant_id: "tenant-1" }));
     consoleError.mockRestore();
   });
@@ -202,7 +202,7 @@ describe("LabelClassificationService", () => {
       if (name === "claim_due_label_classification") return { data: claimed, error: null };
       return { data: true, error: null };
     });
-    vi.mocked(classifyLead).mockResolvedValue({ label: "Hot", confidence: 0.9, reason: "Ready to buy" });
+    vi.mocked(classifyLead).mockResolvedValue({ label: "Hot", score: 80, confidence: 0.9, reasons: ["Ready to buy"] });
     // Each clock read advances 100s: start=0, then 100s (claim #1), 200s (claim #2), 300s (over budget).
     let clock = -100_000;
     const now = () => (clock += 100_000);
@@ -222,13 +222,13 @@ describe("LabelClassificationService", () => {
       if (name === "claim_due_label_classification") return { data: claims++ === 0 ? claimed : null, error: null };
       return { data: true, error: null };
     });
-    vi.mocked(classifyLead).mockResolvedValue({ label: "Cold", confidence: 0.8, reason: "No intent" });
+    vi.mocked(classifyLead).mockResolvedValue({ label: "Cold", score: 10, confidence: 0.8, reasons: ["No intent"] });
 
     await expect(new LabelClassificationService().processDue(5)).resolves.toBeUndefined();
 
     expect(consoleError).toHaveBeenCalledWith(JSON.stringify({ operation: "label_classification_worker", code: "QUEUE_RECOVERY_FAILED" }));
     expect(consoleError).toHaveBeenCalledWith(JSON.stringify({ operation: "label_classification_worker", code: "QUEUE_BACKFILL_FAILED" }));
-    expect(mocks.rpc).toHaveBeenCalledWith("complete_label_classification", expect.objectContaining({ p_ai_label: "Cold" }));
+    expect(mocks.rpc).toHaveBeenCalledWith("complete_scored_label_classification", expect.objectContaining({ p_ai_label: "Cold" }));
     consoleError.mockRestore();
   });
 });

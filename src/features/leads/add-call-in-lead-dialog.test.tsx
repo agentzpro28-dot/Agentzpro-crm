@@ -13,12 +13,14 @@ const MAGICBRICKS = { id: "magicbricks" as const, label: "MagicBricks", refs: []
 const origins = (platforms: CallInOrigins["platforms"]): CallInOrigins => ({ today: "2026-10-30", minDate: "2025-10-30", platforms });
 
 type Sent = { posts: Array<Record<string, unknown>> };
+let fillReply: () => Response | Promise<Response>;
 function mockApi(originsSequence: CallInOrigins[], postResponse: () => Response = () => json({ id: "lead-1" }, 201)): Sent {
   const sent: Sent = { posts: [] };
   let call = 0;
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "/api/leads/telecaller/origins") return json(originsSequence[Math.min(call++, originsSequence.length - 1)]);
+    if (url === "/api/leads/telecaller/fill") return fillReply();
     if (url === "/api/leads/telecaller" && init?.method === "POST") { sent.posts.push(JSON.parse(String(init.body))); return postResponse(); }
     throw new Error(`Unexpected request ${url}`);
   }));
@@ -184,5 +186,91 @@ describe("AddCallInLeadDialog", () => {
     render(<AddCallInLeadDialog onClose={vi.fn()} onSaved={vi.fn()} />);
     expect(await screen.findByText("Lead platforms could not be loaded.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save lead" })).toBeDisabled();
+  });
+});
+
+describe("Fill the form with AI", () => {
+  const READ = { leadName: "Priya Sharma", phone: "98765 43210", morePhones: false, projectName: "Karuvi Heights", need: "2 BHK, Tambaram", budgetFrom: 5_000_000, budgetTo: 7_500_000 };
+  const value = (placeholder: string) => (screen.getByPlaceholderText(placeholder) as HTMLInputElement).value;
+  const paste = (text: string) => fireEvent.change(screen.getByPlaceholderText("Paste the buyer's message"), { target: { value: text } });
+  const fill = () => act(async () => { fireEvent.click(screen.getByRole("button", { name: "Fill the form with AI" })); });
+  async function open() {
+    const sent = mockApi([origins([])]);
+    render(<AddCallInLeadDialog onClose={vi.fn()} onSaved={vi.fn()} />);
+    await screen.findByText("Call date");
+    return sent;
+  }
+
+  it("fills the empty boxes, saves nothing by itself, and Save sends the need and budget", async () => {
+    fillReply = () => json(READ);
+    const sent = await open();
+    expect(screen.getByRole("button", { name: "Fill the form with AI" })).toBeDisabled();
+    paste("Hi, Priya Sharma here");
+    await fill();
+    expect([value("Full name"), value("10-digit mobile number"), value("Project the lead asked about"), value("2 BHK, Tambaram"), value("50"), value("75")]).toEqual(["Priya Sharma", "98765 43210", "Karuvi Heights", "2 BHK, Tambaram", "50", "75"]);
+    expect(screen.getByText("Filled by AI. Check it before saving.")).toBeInTheDocument();
+    expect(sent.posts).toEqual([]);
+    await save();
+    expect(sent.posts[0]).toMatchObject({ leadName: "Priya Sharma", need: "2 BHK, Tambaram", budgetFrom: 5_000_000, budgetTo: 7_500_000 });
+  });
+
+  it("never replaces what was typed, also while the AI was reading", async () => {
+    let answer: (response: Response) => void = () => {};
+    fillReply = () => new Promise((resolve) => { answer = resolve; });
+    await open();
+    paste("Hi");
+    await fill();
+    fireEvent.change(screen.getByPlaceholderText("Full name"), { target: { value: "Ravi" } });
+    await act(async () => { answer(json({ ...READ, morePhones: true })); });
+    expect(value("Full name")).toBe("Ravi");
+    expect(value("10-digit mobile number")).toBe("98765 43210");
+    expect(screen.getByText(/More than one phone number found/)).toBeInTheDocument();
+  });
+
+  it("a second message replaces everything the first one filled, except what a person corrected", async () => {
+    fillReply = () => json(READ);
+    await open();
+    paste("From Priya");
+    await fill();
+    fireEvent.change(screen.getByPlaceholderText("Project the lead asked about"), { target: { value: "My Project" } });
+    fillReply = () => json({ ...READ, leadName: "Arun", phone: null, projectName: "Other Towers", need: null, budgetFrom: null, budgetTo: 9_000_000 });
+    paste("From Arun");
+    await fill();
+    expect([value("Full name"), value("10-digit mobile number"), value("Project the lead asked about"), value("2 BHK, Tambaram"), value("50"), value("75")]).toEqual(["Arun", "", "My Project", "", "", "90"]);
+  });
+
+  it("drops a reply that comes after the message was changed", async () => {
+    let answer: (response: Response) => void = () => {};
+    fillReply = () => new Promise((resolve) => { answer = resolve; });
+    await open();
+    paste("Hi");
+    await fill();
+    paste("Another buyer");
+    await act(async () => { answer(json(READ)); });
+    expect(value("Full name")).toBe("");
+  });
+
+  it("when AI is down, keeps the message and saving by hand still works", async () => {
+    fillReply = () => json({ error: { code: "AI_UNAVAILABLE", message: "AI is not available right now. Try again, or fill it in yourself." } }, 503);
+    const sent = await open();
+    paste("Hi");
+    await fill();
+    expect(screen.getByRole("alert")).toHaveTextContent("AI is not available right now.");
+    await fillRequired();
+    await save();
+    expect(sent.posts).toHaveLength(1);
+  });
+
+  it("refuses a budget that is not a number or is the wrong way round", async () => {
+    const sent = await open();
+    await fillRequired();
+    fireEvent.change(screen.getByPlaceholderText("50"), { target: { value: "abc" } });
+    await save();
+    expect(screen.getByText("Enter lakhs as a number, for example 50.")).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText("50"), { target: { value: "80" } });
+    fireEvent.change(screen.getByPlaceholderText("75"), { target: { value: "75" } });
+    await save();
+    expect(screen.getByText('"Budget to" cannot be less than "Budget from".')).toBeInTheDocument();
+    expect(sent.posts).toEqual([]);
   });
 });

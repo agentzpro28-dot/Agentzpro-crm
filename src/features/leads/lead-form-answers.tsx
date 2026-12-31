@@ -3,6 +3,7 @@
 import { ClipboardList, RotateCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { goToLogin } from "@/features/dashboard/navigation";
+import type { LeadAiScore } from "@/features/leads/ai-score";
 import type { LeadDetails } from "@/features/leads/lead-details";
 import { readError } from "@/features/leads/use-lead-filters";
 import type { LeadFormAnswer } from "@/lib/server/lead-query-service";
@@ -32,7 +33,7 @@ export function formatAnswer(value: string): string {
 type AnswersState = { status: "loading" } | { status: "ready"; answers: LeadFormAnswer[] } | { status: "error"; message: string };
 
 /** Loads one lead's form answers once (they never change after the lead arrives); retry() loads them again. */
-function useLeadFormAnswers(leadId: string, onDetails?: (details: LeadDetails) => void) {
+function useLeadFormAnswers(leadId: string, onDetails?: (details: LeadDetails) => void, onAiScore?: (score: LeadAiScore) => void) {
   const [state, setState] = useState<AnswersState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
@@ -47,14 +48,15 @@ function useLeadFormAnswers(leadId: string, onDetails?: (details: LeadDetails) =
         if (active) setState({ status: "error", message });
         return;
       }
-      const body = await response.json().catch(() => null) as { answers?: LeadFormAnswer[]; details?: LeadDetails } | null;
+      const body = await response.json().catch(() => null) as { answers?: LeadFormAnswer[]; details?: LeadDetails; aiScore?: LeadAiScore } | null;
       if (!active) return;
       if (body?.details) onDetails?.(body.details);
+      if (body?.aiScore) onAiScore?.(body.aiScore);
       setState(Array.isArray(body?.answers) ? { status: "ready", answers: body.answers } : { status: "error", message: LOAD_ERROR });
     }
     void load();
     return () => { active = false; };
-  }, [leadId, attempt, onDetails]);
+  }, [leadId, attempt, onDetails, onAiScore]);
 
   const retry = useCallback(() => {
     setState({ status: "loading" });
@@ -78,12 +80,12 @@ function AnswerTile({ answer }: { answer: LeadFormAnswer }) {
 /**
  * Everything the lead answered on the Meta form (budget, loan, timeline...), in the form's order, for the telecaller
  * to read before calling. Name, phone and email are not repeated here: the drawer already shows them above.
- * The same answer carries the need and budget; onDetails (a stable function) hands them to the drawer.
+ * The same reply carries the need, budget and AI score; onDetails and onAiScore (stable functions) hand them to the drawer.
  * A failed load stays inside this card with its own Retry, so it never blocks the status, task or note steps.
  */
-export function LeadFormAnswers({ leadId, onDetails }: { leadId: string; onDetails?: (details: LeadDetails) => void }) {
+export function LeadFormAnswers({ leadId, onDetails, onAiScore }: { leadId: string; onDetails?: (details: LeadDetails) => void; onAiScore?: (score: LeadAiScore) => void }) {
   const headingId = useId();
-  const { state, retry } = useLeadFormAnswers(leadId, onDetails);
+  const { state, retry } = useLeadFormAnswers(leadId, onDetails, onAiScore);
   const count = state.status === "ready" ? state.answers.length : 0;
 
   return <section className="mvp-form-answers" aria-labelledby={headingId} aria-busy={state.status === "loading" || undefined}>

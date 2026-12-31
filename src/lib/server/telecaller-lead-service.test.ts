@@ -14,10 +14,18 @@ describe("createTelecallerLead", () => {
   it("calls the RPC with the session tenant and user, never values from the request", async () => {
     mocks.rpc.mockResolvedValue({ data: "lead-1", error: null });
     await expect(createTelecallerLead(context, { ...input, whatsapp: "9876500000", cameFromPlatform: "facebook", cameFromRefId: "120200", callDate: "2026-10-01" })).resolves.toEqual({ id: "lead-1" });
-    expect(mocks.rpc).toHaveBeenCalledWith("create_call_in_lead", {
+    expect(mocks.rpc).toHaveBeenCalledWith("create_call_in_lead_with_details", {
       p_tenant_id: "tenant-a", p_actor_user_id: "user-a", p_lead_name: "Ravi", p_phone: "98765 43210", p_whatsapp: "9876500000", p_project_name: "Karuvi",
       p_came_from_platform: "facebook", p_came_from_ref_id: "120200", p_call_date: "2026-10-01",
+      p_buyer_need: null, p_budget_from: null, p_budget_to: null,
     });
+  });
+
+  it("saves the need and budget in the same call", async () => {
+    mocks.rpc.mockResolvedValue({ data: "lead-1", error: null });
+    await createTelecallerLead(context, { ...input, need: "2 BHK", budgetTo: 7_500_000 });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc.mock.calls[0][1]).toMatchObject({ p_buyer_need: "2 BHK", p_budget_from: null, p_budget_to: 7_500_000 });
   });
 
   it("sends a null WhatsApp when none was given", async () => {

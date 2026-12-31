@@ -23,6 +23,11 @@ export async function fetchOpenTask(leadId: string): Promise<LeadTask | null> {
   return result.openTask;
 }
 
+/** Adds the lead's open task; `status` is a status picked but not saved yet, saved right after the task. */
+export async function createTask(leadId: string, task: { title: string; description: string | null; dueDate: string; dueTime: string; status?: LeadStatus }): Promise<LeadTask> {
+  return send<LeadTask>(`/api/leads/${leadId}/tasks`, { method: "POST", body: JSON.stringify({ ...task, repeat: "none" }) }, "The task could not be saved.");
+}
+
 export async function updateTask(leadId: string, taskId: string, change: { dueDate: string; dueTime: string } | { action: "complete" | "cancel" }, fallback: string): Promise<LeadTask & { nextTask?: LeadTask | null }> {
   return send<LeadTask & { nextTask?: LeadTask | null }>(`/api/leads/${leadId}/tasks/${taskId}`, { method: "PATCH", body: JSON.stringify(change) }, fallback);
 }

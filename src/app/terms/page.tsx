@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 const EFFECTIVE_DATE = "October 15, 2026";
-const LAST_UPDATED = "November 30, 2026";
+const LAST_UPDATED = "December 31, 2026";
 
 const TOC = [
   ["agreement", "1. Agreement to these terms"],
@@ -32,7 +32,7 @@ const TOC = [
   ["nobroker", "14. NoBroker integration"],
   ["olx-home", "15. OLX Home integration"],
   ["roofandfloor", "16. RoofandFloor integration"],
-  ["ai-labels", "17. AI lead labels"],
+  ["ai-labels", "17. AI features"],
   ["your-data", "18. Your data and leads"],
   ["acceptable-use", "19. Acceptable use"],
   ["suspension", "20. Suspension and termination"],
@@ -103,7 +103,7 @@ export default function TermsPage() {
                 <li>receive customer enquiries from its own Sulekha account;</li>
                 <li>receive leads from its own tools through a webhook, such as website forms, Zapier or Pabbly;</li>
                 <li>add leads by hand, such as people who call the business;</li>
-                <li>see an AI label (Hot, Warm or Cold) on each lead from Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home, RoofandFloor or its webhook;</li>
+                <li>see an AI score and label (Hot, Warm or Cold) on each lead from Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home, RoofandFloor or its webhook;</li>
                 <li>organise and track leads, assign them to team members, and record statuses, notes and follow-up tasks with reminders; and</li>
                 <li>view a dashboard of its leads and download it as a PDF.</li>
               </ul>
@@ -515,12 +515,13 @@ export default function TermsPage() {
 
             <section id="ai-labels" className={styles.section}>
               <span className={styles.sectionNum}>17</span>
-              <h2 className={styles.sectionTitle}>AI lead labels</h2>
+              <h2 className={styles.sectionTitle}>AI features</h2>
               <p>
                 AgentzPro gives each lead from Meta, Google Ads, 99acres, MagicBricks, Housing.com, Sulekha, NoBroker, OLX Home, RoofandFloor or your webhook an
-                automatic AI label (Hot, Warm or Cold) to help you decide who to contact first. Leads your team adds by
-                hand (call-in leads) are not labelled. Labels are suggestions made by an AI model and can be wrong. You decide how to treat each lead.
-                How lead data is prepared and sent for labelling, with names, email addresses and phone numbers removed,
+                automatic AI score and label (Hot, Warm or Cold) to help you decide who to contact first. Leads your team adds by
+                hand (call-in leads) are not scored. AI can also suggest a summary and next task from a call note, and fill in
+                a new lead&apos;s form from a pasted message, when your team asks for it. Scores, labels and suggestions are made by an AI model and can be wrong. Check them before you save; you decide how to treat each lead.
+                What is sent to the AI, and which details are removed first,
                 is described in our Privacy Policy.
               </p>
             </section>
