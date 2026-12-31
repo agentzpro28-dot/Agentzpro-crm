@@ -349,7 +349,7 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
         {(Object.keys(LEAD_SORT_LABELS) as LeadSort[]).map((value) => <button key={value} type="button" aria-pressed={sort === value} onClick={() => chooseSort(value)}>{LEAD_SORT_LABELS[value]}</button>)}
       </div>
     </div>
-    <section className="mvp-table-wrap"><table className="mvp-table" aria-busy={loading || undefined}><thead><tr><th aria-hidden="true" /><th className="mvp-lead-profile-cell">Profile</th>{COLUMNS.map((heading) => <th key={heading}>{heading}</th>)}</tr></thead><tbody>
+    <section className="mvp-table-wrap"><table className="mvp-table mvp-table--leads" aria-busy={loading || undefined}><thead><tr><th aria-hidden="true" /><th className="mvp-lead-profile-cell">Profile</th>{COLUMNS.map((heading) => <th key={heading}>{heading}</th>)}</tr></thead><tbody>
       {loading && leads.length === 0 ? [0, 1, 2, 3, 4, 5].map((row) => <tr key={row} className="mvp-lead-placeholder"><td colSpan={COLUMN_COUNT}>{row === 0 ? <span className="sr-only">Loading leads...</span> : null}<span aria-hidden="true" /></td></tr>) : null}
       {!loading && leads.length === 0 && !loadError ? <tr><td className="mvp-empty" colSpan={COLUMN_COUNT}>{filters.hasActiveFilters
         ? <>No leads match. <button type="button" className="mvp-text-button" onClick={filters.reset}>Clear filters</button></> : "No leads yet."}</td></tr> : null}
