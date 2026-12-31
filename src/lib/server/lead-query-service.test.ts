@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { FINAL_LEAD_STATUSES } from "@/features/leads/lead-options";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { countLeadsSavedSince, countNewLeadsOnFirstPage, deleteLead, getLeadFilterOptions, getLeadFormAnswers, getLeadsCursor, deleteLeads, queryLeads, resolveTenantTimezone, updateLeadDetails, updateLeadSecondStatus, updateLeadTriage } from "@/lib/server/lead-query-service";
 
@@ -963,5 +966,80 @@ describe("updateLeadDetails", () => {
     await expect(updateLeadDetails(context, "lead-x", NO_DETAILS)).rejects.toMatchObject({ status: 404, code: "LEAD_NOT_FOUND" });
     mocks.from.mockReturnValueOnce(builder({ data: null, error: { code: "23514" } }));
     await expect(updateLeadDetails(context, "lead-1", NO_DETAILS)).rejects.toMatchObject({ status: 500, code: "LEAD_UPDATE_FAILED" });
+  });
+});
+
+describe("the web table's order and details", () => {
+  const LEAD = { id: "lead-1", leadgen_id: "1", lead_source: "facebook", status: "Working", label: "Hot", lead_created_time: "2026-12-30T00:00:00Z", sort_strength: 1, buyer_need: "Plot", budget_from: null, budget_to: "4000000" };
+  function stubTable() {
+    const leads = builder({ data: [LEAD], error: null, count: 7 });
+    mocks.from.mockImplementation((table: string) => table === "tenants" ? builder({ data: { timezone: "Asia/Kolkata" }, error: null }) : table === "lead_data" ? leads : builder({ data: [], error: null }));
+    return leads;
+  }
+
+  it("orders by strength, newest first in each", async () => {
+    const leads = stubTable();
+    await queryLeads(context, { sortField: "strength" });
+    expect(leads.order.mock.calls).toEqual([["sort_strength", { ascending: true }], ["lead_created_time", { ascending: false }], ["id", { ascending: false }]]);
+  });
+
+  it("says where to continue, and continues after that lead instead of at a row number", async () => {
+    const leads = stubTable();
+    mocks.rpc.mockResolvedValue({ data: [], error: null });
+    const { next } = await queryLeads(context, { withDetails: true, sortField: "strength" });
+    expect(next).toEqual({ strength: 1, date: "2026-12-30T00:00:00Z", id: "lead-1" });
+    await queryLeads(context, { withDetails: true, sortField: "strength", after: next! });
+    expect(leads.gte).toHaveBeenCalledWith("sort_strength", 1);
+    expect(leads.or).toHaveBeenLastCalledWith('sort_strength.gt.1,and(sort_strength.eq.1,or(lead_created_time.lt."2026-12-30T00:00:00Z",and(lead_created_time.eq."2026-12-30T00:00:00Z",id.lt.lead-1)))');
+    await queryLeads(context, { withDetails: true, after: next! });
+    expect(leads.lte).toHaveBeenCalledWith("lead_created_time", "2026-12-30T00:00:00Z");
+    expect(leads.or).toHaveBeenLastCalledWith('lead_created_time.lt."2026-12-30T00:00:00Z",and(lead_created_time.eq."2026-12-30T00:00:00Z",id.lt.lead-1)');
+    expect(leads.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
+  });
+
+  it("ends the list when nothing is left", async () => {
+    stubTable();
+    mocks.from.mockImplementation((table: string) => table === "tenants" ? builder({ data: { timezone: "Asia/Kolkata" }, error: null }) : builder({ data: table === "lead_data" ? [LEAD] : [], error: null, count: 1 }));
+    mocks.rpc.mockResolvedValue({ data: [], error: null });
+    expect((await queryLeads(context, { withDetails: true })).next).toBeNull();
+    expect(await queryLeads(context, {})).not.toHaveProperty("next");
+  });
+
+  it("adds need, budget and flags for this tenant's rows only when asked", async () => {
+    stubTable();
+    mocks.rpc.mockResolvedValue({ data: [{ lead_id: "lead-1", same_phone: 2, needs_attention: true }], error: null });
+    const { items, total } = await queryLeads(context, { withDetails: true });
+    expect(mocks.rpc).toHaveBeenCalledWith("get_lead_list_flags", { p_tenant_id: "tenant-a", p_lead_ids: ["lead-1"] });
+    expect(items[0]).toMatchObject({ details: { need: "Plot", budgetFrom: null, budgetTo: 4_000_000 }, samePhone: 2, needsAttention: true });
+    expect(total).toBe(7);
+    mocks.rpc.mockClear();
+    const [plain] = (await queryLeads(context, {})).items;
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(plain).not.toHaveProperty("details");
+  });
+
+  it.each([["an error", async () => ({ data: null, error: { code: "57014" } })], ["a crash", async () => { throw new Error("down"); }]])("still loads the table when the flags end in %s", async (_name, reply) => {
+    stubTable();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.rpc.mockImplementation(reply);
+    const { items } = await queryLeads(context, { withDetails: true });
+    expect(items).toHaveLength(1);
+    expect(items[0].samePhone).toBeUndefined();
+  });
+
+  it("with strongest first, counts every new lead that matches, wherever it lands", async () => {
+    const leads = stubTable();
+    expect(await countNewLeadsOnFirstPage(context, { sortField: "strength", label: "Warm" }, "2026-12-30T00:00:00Z", 50)).toBe(7);
+    expect(leads.select).toHaveBeenCalledWith("id", { count: "exact", head: true });
+    expect(leads.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
+    expect(leads.eq).toHaveBeenCalledWith("label", "Warm");
+    expect(leads.gt).toHaveBeenCalledWith("created_at", "2026-12-30T00:00:00Z");
+    expect(leads.range).not.toHaveBeenCalled();
+  });
+
+  it("the database puts the same statuses last as the app calls final", () => {
+    const sql = readFileSync(join(process.cwd(), "supabase", "migrations", "20261231150000_leads_list.sql"), "utf8");
+    const lists = [...sql.matchAll(/status (?:not )?in \(([^)]*)\)/g)].map((match) => [...match[1].matchAll(/'([^']+)'/g)].map((item) => item[1]).sort());
+    expect(lists).toEqual([[...FINAL_LEAD_STATUSES].sort(), [...FINAL_LEAD_STATUSES].sort()]);
   });
 });

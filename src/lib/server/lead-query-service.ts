@@ -9,7 +9,7 @@ import { describeNewLead } from "@/features/leads/new-lead-alert-text";
 import { listAssignableMembers, loadProfileNames, type AssignableMember } from "@/lib/server/lead-assignment-service";
 import { EMAIL_FIELD_KEYS, NAME_FIELD_KEYS, PHONE_FIELD_KEYS } from "@/lib/server/lead-redaction";
 
-export type LeadSortField = "leadName" | "leadDate";
+export type LeadSortField = "leadName" | "leadDate" | "strength";
 export type QuickFilter = "all" | "today" | "month";
 export interface LeadSearchRequest {
   search?: string;
@@ -31,7 +31,16 @@ export interface LeadSearchRequest {
   pageSize?: number;
   sortField?: LeadSortField;
   sortDirection?: "asc" | "desc";
+  /** Also return need, budget, the duplicate count and needsAttention. Only the web table asks; the mobile app does not. */
+  withDetails?: boolean;
+  /** Only the leads after this one, in the same order (see LeadPosition). */
+  after?: LeadPosition;
 }
+/**
+ * Where a lead stands in the table's order. "Show more" continues after the last loaded lead instead of at a row number:
+ * a label or status change moves leads up and down, and a row number would then silently skip one.
+ */
+export interface LeadPosition { strength: number; date: string; id: string }
 export type LeadLabelSource = "default" | "ai" | "telecaller";
 export interface LeadRow {
   id: string; leadgenId: string; leadName: string | null; email: string | null; phone: string | null;
@@ -45,8 +54,14 @@ export interface LeadRow {
   hasOpenTask?: boolean;
   /** Title of that open task, shown read-only under the client name. */
   openTaskTitle?: string | null;
+  /** Only with withDetails: what the buyer wants and can spend. */
+  details?: LeadDetails;
+  /** Only with withDetails: how many of the company's leads have this phone number, this one included (0 = no usable number). */
+  samePhone?: number;
+  /** Only with withDetails: the next step is late, or nothing happened for more than 4 days. */
+  needsAttention?: boolean;
 }
-export interface PaginatedLeadRows { items: LeadRow[]; total: number; page: number; pageSize: number; totalPages: number; timezone: string; }
+export interface PaginatedLeadRows { /** Only with withDetails: where to continue, null at the end. With `after`, total counts the leads after it. */ next?: LeadPosition | null; items: LeadRow[]; total: number; page: number; pageSize: number; totalPages: number; timezone: string; }
 
 /** The query builder calls the shared lead filters and order use; each returns the same builder. */
 interface LeadFilterBuilder<Q> {
@@ -73,24 +88,35 @@ export async function queryLeads(context: TenantRequestContext, request: LeadSea
   const pageSize = Math.min(100, Math.max(1, request.pageSize ?? 25));
   // The table needs the total for its pages; a download page does not, so it skips the exact count.
   let query = getSupabaseAdminClient().from("lead_data")
-    .select("id,leadgen_id,google_lead_id,google_campaign_id,custom_lead_ref,custom_source_name,portal_lead_ref,portal_project_name,magicbricks_lead_ref,magicbricks_project_name,housing_lead_ref,housing_project_name,sulekha_lead_ref,sulekha_service_name,nobroker_lead_ref,nobroker_project_name,olx_home_lead_ref,olx_home_project_name,roofandfloor_lead_ref,roofandfloor_project_name,lead_name,lead_email,lead_phone,ad_id,ad_name,lead_created_time,status,second_status,label,label_source,lead_source,came_from_platform,came_from_ref_name,assigned_user_id,facebook_pages!lead_data_facebook_page_record_id_fkey(facebook_page_name)", exportAll ? undefined : { count: "exact" })
+    .select("id,leadgen_id,google_lead_id,google_campaign_id,custom_lead_ref,custom_source_name,portal_lead_ref,portal_project_name,magicbricks_lead_ref,magicbricks_project_name,housing_lead_ref,housing_project_name,sulekha_lead_ref,sulekha_service_name,nobroker_lead_ref,nobroker_project_name,olx_home_lead_ref,olx_home_project_name,roofandfloor_lead_ref,roofandfloor_project_name,lead_name,lead_email,lead_phone,ad_id,ad_name,lead_created_time,status,second_status,label,label_source,lead_source,came_from_platform,came_from_ref_name,assigned_user_id,buyer_need,budget_from,budget_to,sort_strength,facebook_pages!lead_data_facebook_page_record_id_fkey(facebook_page_name)", exportAll ? undefined : { count: "exact" })
     .eq("tenant_id", context.tenantId);
   if (exportPage) query = query.lte("created_at", exportPage.savedBefore);
   if (request.leadId) query = query.eq("id", request.leadId);
+  if (request.after) {
+    // Date and id are checked by the route. The first filter only narrows the read to the right part of the index.
+    const { strength, date, id } = request.after;
+    const later = `lead_created_time.lt."${date}",and(lead_created_time.eq."${date}",id.lt.${id})`;
+    query = request.sortField === "strength"
+      ? query.gte("sort_strength", strength).or(`sort_strength.gt.${strength},and(sort_strength.eq.${strength},or(${later}))`)
+      : query.lte("lead_created_time", date).or(later);
+  }
   query = applyLeadOrder(applyLeadFilters(query, context, request, timezone), request);
   query = exportPage
     ? query.range(exportPage.offset, exportPage.offset + exportPage.limit - 1)
     : query.range((page - 1) * pageSize, page * pageSize - 1);
   const { data, error, count } = await query;
   if (error) throw new AppError("Leads could not be loaded.", { status: 500, code: "LEAD_QUERY_FAILED" });
-  const items = (data ?? []).map((lead) => toLeadRow(lead as Record<string, unknown>));
+  const withDetails = request.withDetails === true && !exportAll;
+  const items = (data ?? []).map((lead): LeadRow => ({ ...toLeadRow(lead as Record<string, unknown>), ...(withDetails ? { details: toLeadDetails(lead) } : {}) }));
   // Independent reads about the same rows (they fill different fields): load them together. allSettled, so when both
   // fail the names error is still the one reported, as when they ran one after the other.
-  const [names, taskFlags] = await Promise.allSettled([attachAssigneeNames(items), exportAll ? Promise.resolve() : attachOpenTaskFlags(context, items)]);
+  const [names, taskFlags] = await Promise.allSettled([attachAssigneeNames(items), exportAll ? Promise.resolve() : attachOpenTaskFlags(context, items), withDetails ? attachListFlags(context, items) : Promise.resolve()]);
   if (names.status === "rejected") throw names.reason;
   if (taskFlags.status === "rejected") throw taskFlags.reason;
   const total = exportAll ? items.length : count ?? 0;
-  return { items, total, page: exportAll ? 1 : page, pageSize: exportAll ? items.length : pageSize, totalPages: exportAll ? 1 : Math.max(1, Math.ceil(total / pageSize)), timezone };
+  const last = data?.at(-1) as { sort_strength: number; lead_created_time: string; id: string } | undefined;
+  const next = last && total > items.length ? { strength: last.sort_strength, date: last.lead_created_time, id: last.id } : null;
+  return { ...(withDetails ? { next } : {}), items, total, page: exportAll ? 1 : page, pageSize: exportAll ? items.length : pageSize, totalPages: exportAll ? 1 : Math.max(1, Math.ceil(total / pageSize)), timezone };
 }
 
 /**
@@ -120,6 +146,15 @@ export async function getLeadsCursor(tenantId: string): Promise<string | null> {
  */
 export async function countNewLeadsOnFirstPage(context: TenantRequestContext, request: LeadSearchRequest, since: string | null, pageSize: number): Promise<number> {
   const timezone = await resolveTenantTimezone(context);
+  // Strongest first: a new lead can land anywhere in the table, so every matching one counts. Show then switches the
+  // table to newest first, where they are on top.
+  if (request.sortField === "strength") {
+    let matching = getSupabaseAdminClient().from("lead_data").select("id", { count: "exact", head: true }).eq("tenant_id", context.tenantId);
+    if (since !== null) matching = matching.gt("created_at", since);
+    const { error, count } = await applyLeadFilters(matching, context, request, timezone);
+    if (error) throw new AppError("New leads could not be checked.", { status: 500, code: "LEAD_QUERY_FAILED" });
+    return count ?? 0;
+  }
   const size = Math.min(100, Math.max(1, pageSize));
   let page = getSupabaseAdminClient().from("lead_data").select("id").eq("tenant_id", context.tenantId);
   page = applyLeadOrder(applyLeadFilters(page, context, request, timezone), request);
@@ -205,6 +240,8 @@ function applyLeadFilters<Q extends LeadFilterBuilder<Q>>(query: Q, context: Ten
 /** The table's order (newest lead date first by default, id breaking ties), shared like the filters above. */
 function applyLeadOrder<Q extends LeadFilterBuilder<Q>>(query: Q, request: LeadSearchRequest): Q {
   const sortField = request.sortField ?? "leadDate";
+  // Hot, Warm, Cold, Not Interested, then won and lost; newest first in each (lead_data_tenant_strength_idx).
+  if (sortField === "strength") return query.order("sort_strength", { ascending: true }).order("lead_created_time", { ascending: false }).order("id", { ascending: false });
   const ascending = (request.sortDirection ?? "desc") === "asc";
   return query.order(sortField === "leadName" ? "lead_name" : "lead_created_time", { ascending, nullsFirst: false }).order("id", { ascending });
 }
@@ -229,6 +266,22 @@ async function attachOpenTaskFlags(context: TenantRequestContext, items: LeadRow
   if (error) throw new AppError("Leads could not be loaded.", { status: 500, code: "LEAD_QUERY_FAILED" });
   const titles = new Map((data ?? []).map((row) => [String(row.lead_id), asNullableString(row.title)]));
   for (const item of items) { item.hasOpenTask = titles.has(item.id); item.openTaskTitle = titles.get(item.id) ?? null; }
+}
+
+/**
+ * Fills samePhone and needsAttention for the rows on screen (get_lead_list_flags, tenant-scoped). They only add a tag and
+ * a colour, so a failure is logged and the table loads without them.
+ */
+async function attachListFlags(context: TenantRequestContext, items: LeadRow[]): Promise<void> {
+  if (items.length === 0) return;
+  try {
+    const { data, error } = await getSupabaseAdminClient().rpc("get_lead_list_flags", { p_tenant_id: context.tenantId, p_lead_ids: items.map((item) => item.id) });
+    if (error) throw error;
+    const flags = new Map((data as { lead_id: string; same_phone: number; needs_attention: boolean }[] ?? []).map((row) => [row.lead_id, row]));
+    for (const item of items) { const row = flags.get(item.id); if (row) { item.samePhone = row.same_phone; item.needsAttention = row.needs_attention; } }
+  } catch (cause) {
+    console.error(JSON.stringify({ operation: "lead_list_flags", code: "LEAD_FLAGS_FAILED", dbCode: (cause as { code?: string } | null)?.code ?? null }));
+  }
 }
 
 function toLeadRow(lead: Record<string, unknown>): LeadRow {

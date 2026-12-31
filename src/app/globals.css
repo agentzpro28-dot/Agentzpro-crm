@@ -3745,7 +3745,7 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
    Lead detail drawer: timeline, notes and follow-up task (features/leads/lead-drawer.tsx).
    Builds on the existing .mvp-detail-panel shell; colours come only from theme tokens.
    --------------------------------------------------------------------------- */
-.mvp-lead-name-cell { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mvp-lead-name-cell { display: inline-flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; width: 185px; white-space: normal; overflow-wrap: break-word; }
 .mvp-lead-task-title { display: flex; flex: 1 0 100%; align-items: center; gap: 7px; min-width: 0; max-width: 280px; margin-top: 6px; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border)); border-left: 3px solid var(--primary); border-radius: 8px; background: color-mix(in srgb, var(--primary) 9%, var(--surface)); color: var(--text); font-size: .8rem; font-weight: 700; line-height: 1.3; cursor: default; }
 .mvp-lead-task-title svg { flex: none; color: var(--primary); }
 .mvp-lead-task-title span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3755,6 +3755,27 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
 .mvp-lead-profile-button:hover { border-color: color-mix(in srgb, var(--primary) 55%, var(--border)); background: color-mix(in srgb, var(--primary) 10%, var(--surface)); color: var(--primary); }
 .mvp-lead-profile-button:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 60%, transparent); outline-offset: 2px; }
 .mvp-lead-name { color: var(--text); font-weight: 700; }
+/* The leads table's own bar, row colours and tags. */
+.mvp-leads { --row-sold: #edf8f1; --row-attention: #fdefec; --row-new: #fff7e0; }
+:root[data-theme="dark"] .mvp-leads { --row-sold: #14291c; --row-attention: #3a1c16; --row-new: #2e2714; }
+.mvp-table--leads th, .mvp-table--leads td { padding-right: 9px; padding-left: 9px; }
+.mvp-table tr[data-tone="sold"] > td { background: var(--row-sold); }
+.mvp-table tr[data-tone="attention"] > td { background: var(--row-attention); }
+.mvp-table tr[data-tone="new"] > td { background: var(--row-new); }
+.mvp-leads-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 12px; }
+.mvp-leads-bar strong { font-size: 1.05rem; font-weight: 800; }
+.mvp-leads-bar [role="group"] { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface); }
+.mvp-leads-bar [role="group"] button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--text-muted); font: inherit; font-size: .9rem; font-weight: 700; cursor: pointer; }
+.mvp-leads-bar [role="group"] button[aria-pressed="true"] { background: var(--solid, var(--primary)); color: var(--on-solid, #fff); }
+.mvp-table[aria-busy="true"] tbody { opacity: .55; }
+.mvp-leads-more { display: block; min-height: 46px; margin: 16px auto 0; }
+.mvp-lead-stage { display: inline-flex; align-items: center; gap: 7px; }
+.mvp-lead-stage i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.mvp-table td.mvp-lead-need { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.mvp-duplicate-tag { padding: 2px 8px; border: 1px solid var(--danger); border-radius: 999px; background: var(--surface); color: var(--danger); font: inherit; font-size: .72rem; font-weight: 800; cursor: pointer; }
+.mvp-duplicate-tag:hover, .mvp-text-button { text-decoration: underline; }
+.mvp-text-button { padding: 4px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.mvp-lead-placeholder span[aria-hidden] { display: block; height: 22px; border-radius: 8px; background: var(--skeleton-base); }
 .mvp-call-in-marker { display: inline-flex; align-items: center; margin-left: 6px; color: var(--primary); vertical-align: -2px; }
 /* Hover/keyboard-focus hint, shown to the right of the icon so the table's scroll box never clips it. */
 .mvp-lead-profile-tip { position: absolute; top: 50%; left: calc(100% + 8px); z-index: 5; padding: 5px 9px; border-radius: 6px; background: var(--text); color: var(--surface); font-size: .74rem; font-weight: 700; white-space: nowrap; pointer-events: none; box-shadow: var(--shadow-dropdown); opacity: 0; visibility: hidden; transform: translate(-4px, -50%); transition: opacity 120ms ease, transform 120ms ease, visibility 120ms; }
