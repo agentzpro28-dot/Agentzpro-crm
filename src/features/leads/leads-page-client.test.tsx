@@ -1246,8 +1246,7 @@ describe("the leads list", () => {
     render(<LeadsPageClient />);
     await screen.findByText("Buyer 101");
     const boxes = screen.getAllByRole("checkbox");
-    // One redraw for all of them: a redraw per click is far too slow in the test browser.
-    act(() => { for (const box of boxes.slice(0, 100)) fireEvent.click(box); });
+    for (const box of boxes.slice(0, 100)) fireEvent.click(box);
     expect(boxes[100]).toBeDisabled();
     fireEvent.click(boxes[0]);
     expect(boxes[100]).toBeEnabled();

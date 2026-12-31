@@ -1,7 +1,7 @@
 "use client";
 
 import { BellRing, Download, ListTodo, PhoneCall, Plus, Trash2, UserRound } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { LEAD_LABELS, LEAD_STATUSES, MAX_BULK_DELETE_LEADS, SOURCES_WITHOUT_PAGE_AD, isFinalLeadStatus, statusHighlight, type LeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
 import { AddCallInLeadDialog } from "@/features/leads/add-call-in-lead-dialog";
 import { LABEL_TONES } from "@/features/leads/label-tones";
@@ -58,6 +58,40 @@ function AssigneeCell({ name }: { name: string | null }) {
     <span className="mvp-assignee__name">{name}</span>
   </span>;
 }
+
+/**
+ * One lead in the table. Memoised, with handlers that never change: ticking a box or opening a dropdown redraws that row
+ * only, however many leads "Show more" has added.
+ */
+const LeadTableRow = memo(function LeadTableRow({ lead, timezone, selected, selectable, openDropdown, onOpenDropdown, onToggle, onOpenProfile, onStatus, onLabel, onSamePhone }: {
+  lead: Lead; timezone: string; selected: boolean; selectable: boolean;
+  openDropdown: "status" | "label" | null; onOpenDropdown: (key: string | null) => void;
+  onToggle: (leadId: string) => void; onOpenProfile: (leadId: string) => void;
+  onStatus: (leadId: string, current: LeadStatus, next: LeadStatus) => void;
+  onLabel: (leadId: string, current: LeadLabel, next: LeadLabel) => Promise<void>;
+  onSamePhone: (phone: string) => void;
+}) {
+  return <tr data-tone={rowTone(lead)}><td><input type="checkbox" aria-label={`Select ${lead.leadName ?? "Unnamed Lead"}`} checked={selected} disabled={!selectable} onChange={() => onToggle(lead.id)} /></td><td className="mvp-lead-profile-cell">
+    <button type="button" className="mvp-lead-profile-button" onClick={() => onOpenProfile(lead.id)} aria-label={`Open profile of ${lead.leadName ?? "Unnamed Lead"}`}><UserRound size={20} aria-hidden="true" /><span className="mvp-lead-profile-tip" aria-hidden="true">Click to view the details</span></button>
+  </td><td>{lead.leadgenId || "-"}</td><td><span className="mvp-lead-name-cell">
+    <span className="mvp-lead-name">{lead.leadName ?? "Unnamed Lead"}{lead.source === "telecaller" ? <span className="mvp-call-in-marker" role="img" aria-label="Added by telecaller" title="Added by telecaller"><PhoneCall size={13} aria-hidden="true" /></span> : null}</span>
+    {(lead.samePhone ?? 0) > 1 && lead.phone ? <button type="button" className="mvp-duplicate-tag" title={`${lead.samePhone} leads have this phone number. Show them.`} aria-label={`Duplicate: show the ${lead.samePhone} leads with the phone number of ${lead.leadName ?? "Unnamed Lead"}`} onClick={() => onSamePhone(lead.phone!)}>Duplicate</button> : null}
+    {lead.hasOpenTask === false && !isFinalLeadStatus(lead.status) ? <span className="mvp-no-task-marker" title="No follow-up scheduled">No task</span> : null}
+    {lead.hasOpenTask && lead.openTaskTitle ? <span className="mvp-lead-task-title" title={`Task: ${lead.openTaskTitle}`}><ListTodo size={12} aria-hidden="true" /><span>{lead.openTaskTitle}</span></span> : null}
+  </span></td><td>{new globalThis.Date(lead.leadDate).toLocaleDateString("en-IN", { timeZone: timezone })}</td><td>
+    <RowDropdown ariaLabel={`Change status for ${lead.leadName ?? "Unnamed Lead"}`} value={lead.status} options={LEAD_STATUSES} width={200} tone={statusHighlight(lead.status)}
+      open={openDropdown === "status"} onOpenChange={(next) => onOpenDropdown(next ? `${lead.id}:status` : null)}
+      onChange={(next) => onStatus(lead.id, lead.status, next)} prefix={lead.secondStatus && lead.secondStatus !== lead.status ? <SecondStatusTag secondStatus={lead.secondStatus} /> : undefined} />
+  </td><td className="mvp-label-cell">
+    <RowDropdown ariaLabel={`Change label for ${lead.leadName ?? "Unnamed Lead"}`} value={lead.label} options={LEAD_LABELS} width={140} tone={LABEL_TONES[lead.label]}
+      open={openDropdown === "label"} onOpenChange={(next) => onOpenDropdown(next ? `${lead.id}:label` : null)}
+      onChange={(next) => void onLabel(lead.id, lead.label, next)} />
+    {lead.labelSource === "ai" ? <span className="mvp-label-source mvp-label-source--ai" title="Set by AI">AI</span> : null}
+    {lead.labelSource === "telecaller" ? <span className="mvp-label-source mvp-label-source--telecaller" title="Set by a telecaller">Telecaller</span> : null}
+  </td><td><StageCell status={lead.status} /></td><td className="mvp-lead-need" title={lead.details?.need ?? undefined}>{lead.details?.need ?? "-"}</td><td>{lead.details && budgetOf(lead.details) !== null ? formatRupees(budgetOf(lead.details)!) : "-"}</td><td>{lead.phone ?? "-"}</td><td>{lead.facebookPage}</td><td>{lead.adName}</td><td>
+    <AssigneeCell name={lead.assigneeName ?? null} />
+  </td></tr>;
+});
 
 export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string }> = {}) {
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -158,15 +192,19 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Leads could not be exported."); }
   }
 
-  const toggleLeadSelection = (leadId: string) => {
+  // The row handlers below are stable on purpose, see LeadTableRow.
+  const toggleLeadSelection = useCallback((leadId: string) => {
     setSelectedLeadIds((current) => current.includes(leadId) ? current.filter((id) => id !== leadId) : [...current, leadId]);
-  };
+  }, []);
+  const openProfile = useCallback((leadId: string) => { setDrawerPendingStatus(null); setDrawerLeadId(leadId); }, []);
 
   /** Every lead with this number. The other filters go, because they could hide one of them. */
-  function showSamePhone(phone: string): void {
-    filters.reset();
-    filters.setSearch(phone);
-  }
+  const latestFilters = useRef(filters);
+  useEffect(() => { latestFilters.current = filters; });
+  const showSamePhone = useCallback((phone: string): void => {
+    latestFilters.current.reset();
+    latestFilters.current.setSearch(phone);
+  }, []);
 
   /**
    * Deletes every checked lead. Irreversible, so a browser confirm popup names the count and warns
@@ -208,7 +246,7 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
    * The <select> stays bound to lead.label, so declining the popup needs no separate revert: React
    * simply re-renders it back to the unchanged state.
    */
-  async function updateLabel(leadId: string, currentLabel: LeadLabel, nextLabel: LeadLabel): Promise<void> {
+  const updateLabel = useCallback(async (leadId: string, currentLabel: LeadLabel, nextLabel: LeadLabel): Promise<void> => {
     if (nextLabel === currentLabel) return;
     const warned = globalThis.confirm(`Change label from ${currentLabel} to ${nextLabel}? This will be saved as the final label.`);
     if (!warned) return;
@@ -220,18 +258,18 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The label could not be updated.");
     }
-  }
+  }, []);
 
   /**
    * Picking a status in a row saves nothing. It opens the lead's drawer with the choice pending, so the telecaller
    * adds the follow-up (step 2 task / step 3 note) that the status is saved with. The row's dropdown stays bound to
    * lead.status, so it keeps showing the saved status until then.
    */
-  function updateStatus(leadId: string, currentStatus: LeadStatus, nextStatus: LeadStatus): void {
+  const updateStatus = useCallback((leadId: string, currentStatus: LeadStatus, nextStatus: LeadStatus): void => {
     if (nextStatus === currentStatus) return;
     setDrawerPendingStatus(nextStatus);
     setDrawerLeadId(leadId);
-  }
+  }, []);
 
   const applyStatus = useCallback((leadId: string, nextStatus: LeadStatus) => {
     setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, status: nextStatus } : existing));
@@ -304,26 +342,10 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
       {loading && leads.length === 0 ? [0, 1, 2, 3, 4, 5].map((row) => <tr key={row} className="mvp-lead-placeholder"><td colSpan={COLUMN_COUNT}>{row === 0 ? <span className="sr-only">Loading leads...</span> : null}<span aria-hidden="true" /></td></tr>) : null}
       {!loading && leads.length === 0 && !loadFailed ? <tr><td className="mvp-empty" colSpan={COLUMN_COUNT}>{filters.hasActiveFilters
         ? <>No leads match. <button type="button" className="mvp-text-button" onClick={filters.reset}>Clear filters</button></> : "No leads yet."}</td></tr> : null}
-      {leads.map((lead) => <tr key={lead.id} data-tone={rowTone(lead)}><td><input type="checkbox" aria-label={`Select ${lead.leadName ?? "Unnamed Lead"}`} checked={selectedLeadIds.includes(lead.id)} disabled={selectedLeadIds.length >= MAX_BULK_DELETE_LEADS && !selectedLeadIds.includes(lead.id)} onChange={() => toggleLeadSelection(lead.id)} /></td><td className="mvp-lead-profile-cell">
-        <button type="button" className="mvp-lead-profile-button" onClick={() => { setDrawerPendingStatus(null); setDrawerLeadId(lead.id); }} aria-label={`Open profile of ${lead.leadName ?? "Unnamed Lead"}`}><UserRound size={20} aria-hidden="true" /><span className="mvp-lead-profile-tip" aria-hidden="true">Click to view the details</span></button>
-      </td><td>{lead.leadgenId || "-"}</td><td><span className="mvp-lead-name-cell">
-        <span className="mvp-lead-name">{lead.leadName ?? "Unnamed Lead"}{lead.source === "telecaller" ? <span className="mvp-call-in-marker" role="img" aria-label="Added by telecaller" title="Added by telecaller"><PhoneCall size={13} aria-hidden="true" /></span> : null}</span>
-        {(lead.samePhone ?? 0) > 1 && lead.phone ? <button type="button" className="mvp-duplicate-tag" title={`${lead.samePhone} leads have this phone number. Show them.`} aria-label={`Duplicate: show the ${lead.samePhone} leads with the phone number of ${lead.leadName ?? "Unnamed Lead"}`} onClick={() => showSamePhone(lead.phone!)}>Duplicate</button> : null}
-        {lead.hasOpenTask === false && !isFinalLeadStatus(lead.status) ? <span className="mvp-no-task-marker" title="No follow-up scheduled">No task</span> : null}
-        {lead.hasOpenTask && lead.openTaskTitle ? <span className="mvp-lead-task-title" title={`Task: ${lead.openTaskTitle}`}><ListTodo size={12} aria-hidden="true" /><span>{lead.openTaskTitle}</span></span> : null}
-      </span></td><td>{new globalThis.Date(lead.leadDate).toLocaleDateString("en-IN", { timeZone: timezone })}</td><td>
-        <RowDropdown ariaLabel={`Change status for ${lead.leadName ?? "Unnamed Lead"}`} value={lead.status} options={LEAD_STATUSES} width={200} tone={statusHighlight(lead.status)}
-          open={openRowDropdown === `${lead.id}:status`} onOpenChange={(next) => setOpenRowDropdown(next ? `${lead.id}:status` : null)}
-          onChange={(next) => void updateStatus(lead.id, lead.status, next)} prefix={lead.secondStatus && lead.secondStatus !== lead.status ? <SecondStatusTag secondStatus={lead.secondStatus} /> : undefined} />
-      </td><td className="mvp-label-cell">
-        <RowDropdown ariaLabel={`Change label for ${lead.leadName ?? "Unnamed Lead"}`} value={lead.label} options={LEAD_LABELS} width={140} tone={LABEL_TONES[lead.label]}
-          open={openRowDropdown === `${lead.id}:label`} onOpenChange={(next) => setOpenRowDropdown(next ? `${lead.id}:label` : null)}
-          onChange={(next) => void updateLabel(lead.id, lead.label, next)} />
-        {lead.labelSource === "ai" ? <span className="mvp-label-source mvp-label-source--ai" title="Set by AI">AI</span> : null}
-        {lead.labelSource === "telecaller" ? <span className="mvp-label-source mvp-label-source--telecaller" title="Set by a telecaller">Telecaller</span> : null}
-      </td><td><StageCell status={lead.status} /></td><td className="mvp-lead-need" title={lead.details?.need ?? undefined}>{lead.details?.need ?? "-"}</td><td>{lead.details && budgetOf(lead.details) !== null ? formatRupees(budgetOf(lead.details)!) : "-"}</td><td>{lead.phone ?? "-"}</td><td>{lead.facebookPage}</td><td>{lead.adName}</td><td>
-        <AssigneeCell name={lead.assigneeName ?? null} />
-      </td></tr>)}
+      {leads.map((lead) => <LeadTableRow key={lead.id} lead={lead} timezone={timezone} selected={selectedLeadIds.includes(lead.id)}
+        selectable={selectedLeadIds.length < MAX_BULK_DELETE_LEADS || selectedLeadIds.includes(lead.id)}
+        openDropdown={openRowDropdown === `${lead.id}:status` ? "status" : openRowDropdown === `${lead.id}:label` ? "label" : null} onOpenDropdown={setOpenRowDropdown}
+        onToggle={toggleLeadSelection} onOpenProfile={openProfile} onStatus={updateStatus} onLabel={updateLabel} onSamePhone={showSamePhone} />)}
     </tbody></table></section>
     {total !== null && leads.length > 0 && leads.length < total ? <button type="button" className="button button--secondary mvp-leads-more" disabled={loading || loadingMore} onClick={() => void loadMore()}>
       {loadingMore ? "Loading..." : `Show more (${leads.length} of ${total.toLocaleString("en-IN")})`}
