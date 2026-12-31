@@ -8,8 +8,8 @@ import "server-only";
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 // An Indian mobile number (with or without +91 / 0), any other number written with a + country code, or a landline
 // with its 0 area code. Never a bare run of digits, which may be a price: 7500000 is 75 lakh.
-// People split numbers with spaces, dashes and dots; a digit, or a digit and a separator, before it means it is part of a longer number.
-const GAP = "[\\s.\\-]{0,3}";
+// People split numbers with spaces, brackets, dots and any kind of dash, and copied text can hold invisible characters. A digit, or a digit and a separator, before it means it is part of a longer number.
+const GAP = "[\\s.()\\-\\u2010-\\u2015\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069]{0,3}";
 const PHONE = new RegExp(
   `(?<!\\d)(?<!\\d[.,])(?:(?:\\+?91${GAP}|0)?[6-9]\\d(?:${GAP}\\d){8}|\\+(?!91${GAP}[6-9])\\d(?:${GAP}\\d){7,14}|\\(?0\\d{2,4}\\)?${GAP}\\d{3,4}${GAP}\\d{3,4})(?!\\d)`, "gu");
 
@@ -25,10 +25,10 @@ export function normaliseDigits(text: string): string {
   });
 }
 
-/** Every phone number in the text as it was written, each number once. */
+/** Every phone number in the text, each number once: its digits and +, with one space where it was split. */
 export function findPhones(text: string): string[] {
   const seen = new Set<string>();
-  return [...text.matchAll(PHONE)].map((match) => match[0].trim()).filter((phone) => {
+  return [...text.matchAll(PHONE)].map((match) => match[0].replace(/[^\d+]+/g, " ").trim()).filter((phone) => {
     const key = phone.replace(/\D/g, "").slice(-10);
     if (seen.has(key)) return false;
     seen.add(key);
@@ -47,7 +47,7 @@ export function maskContacts(text: string, known: KnownContact = {}): string {
   masked = masked.replace(EMAIL, "[EMAIL]");
   // The lead's own number, also one our rules would not take for a phone (a landline without its area code).
   const digits = (known.phone ?? "").replace(/\D/g, "").slice(-10);
-  if (digits.length >= 6) masked = masked.replace(new RegExp(`(?<!\\d)(?:\\+?\\d{1,3}${GAP})?${digits.split("").join("[\\s.()\\-]{0,3}")}(?!\\d)`, "gu"), "[PHONE]");
+  if (digits.length >= 6) masked = masked.replace(new RegExp(`(?<!\\d)(?:\\+?\\d{1,3}${GAP})?${digits.split("").join(GAP)}(?!\\d)`, "gu"), "[PHONE]");
   masked = masked.replace(PHONE, "[PHONE]");
   // Longest first, so a short part never cuts a longer one in half. One- and two-letter parts are initials.
   const parts = (known.name ?? "").split(/[^\p{L}\p{M}]+/u).filter((part) => part.length > 2).sort((a, b) => b.length - a.length);
