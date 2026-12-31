@@ -8,7 +8,7 @@ import { LEAD_STAGES } from "@/features/today/lead-stages";
 
 describe("pipeline stages", () => {
   it("the database function puts every status in the same stage as the app", () => {
-    const sql = readFileSync(join(process.cwd(), "supabase", "migrations", "20261230180000_pipeline_board.sql"), "utf8");
+    const sql = readFileSync(join(process.cwd(), "supabase", "migrations", "20261231200000_unlabelled_leads.sql"), "utf8");
     const list = /stages \(status, stage\) as \(([\s\S]*?)\n {2}\),/.exec(sql)![1];
     const pairs = [...list.matchAll(/\('((?:[^']|'')+)', '([^']+)'\)/g)].map(([, status, stage]) => [status.replace(/''/g, "'"), stage]);
     expect(pairs).toHaveLength(LEAD_STATUSES.length);

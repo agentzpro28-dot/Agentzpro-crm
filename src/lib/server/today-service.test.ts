@@ -35,7 +35,7 @@ describe("getTodayOverview", () => {
   });
 
   it("the database function leaves out the same final statuses as the app", () => {
-    const sql = readFileSync(join(process.cwd(), "supabase", "migrations", "20261230120000_today_overview.sql"), "utf8");
+    const sql = readFileSync(join(process.cwd(), "supabase", "migrations", "20261231200000_unlabelled_leads.sql"), "utf8");
     const list = /l\.status in \(([^)]*)\) as is_final/.exec(sql)?.[1].match(/'([^']+)'/g)?.map((item) => item.slice(1, -1));
     expect(list?.sort()).toEqual([...FINAL_LEAD_STATUSES].sort());
   });

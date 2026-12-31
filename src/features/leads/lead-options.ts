@@ -20,13 +20,20 @@ export const LEAD_STATUSES = [
   "WhatsApp Done",
 ] as const;
 
+/** The labels a person can choose. */
 export const LEAD_LABELS = ["Hot", "Warm", "Cold", "Not Interested"] as const;
+/**
+ * Every label a lead can show, and filter by: a new lead is Unlabelled until AI scores it or a person picks a label
+ * (supabase/migrations/20261231200000_unlabelled_leads.sql). Never offer Unlabelled as a choice: the database refuses it.
+ */
+export const SHOWN_LEAD_LABELS = [...LEAD_LABELS, "Unlabelled"] as const;
 
 /** The most leads one bulk delete takes: the selection is cleared on every load, so it never exceeds one page (100 rows). */
 export const MAX_BULK_DELETE_LEADS = 100;
 
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 export type LeadLabel = (typeof LEAD_LABELS)[number];
+export type ShownLeadLabel = (typeof SHOWN_LEAD_LABELS)[number];
 
 // Statuses that end a lead's pipeline. A lead in one of these needs no follow-up, so the leads table hides
 // its "no open task" marker, and moving a lead into one offers to cancel its open task. UI-only rule.

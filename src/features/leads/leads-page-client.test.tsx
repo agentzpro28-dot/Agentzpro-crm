@@ -1163,6 +1163,40 @@ describe("new leads arrived bar", () => {
   });
 });
 
+describe("an Unlabelled lead", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const unlabelled = (labelSource: string) => [{ ...DUMMY_LEADS[0], label: "Unlabelled", labelSource }];
+
+  it("shows Unlabelled, and offers only the four labels a person can choose", async () => {
+    const sent = stubLeadApi(unlabelled("default"));
+    await renderLeadsPage(sent);
+    expect(triggerFor("label").textContent).toBe("Unlabelled");
+    expect(triggerFor("label")).toHaveAttribute("data-tone", "unlabelled");
+    fireEvent.click(triggerFor("label"));
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Hot", "Warm", "Cold", "Not Interested"]);
+  });
+
+  it("can be labelled Warm by hand", async () => {
+    const sent = stubLeadApi(unlabelled("default"));
+    vi.spyOn(globalThis, "confirm").mockReturnValue(true);
+    await renderLeadsPage(sent);
+    choose("label", "Warm");
+    await waitFor(() => expect(sent.patches).toEqual([{ id: DUMMY_LEADS[0].id, body: { label: "Warm" } }]));
+    expect(await screen.findByTitle("Set by a telecaller")).toBeInTheDocument();
+  });
+
+  it("a call-in lead nobody labelled yet does not say a telecaller chose it", async () => {
+    await renderLeadsPage(stubLeadApi(unlabelled("telecaller")));
+    expect(screen.queryByTitle("Set by a telecaller")).not.toBeInTheDocument();
+  });
+
+  it("the Label filter finds Unlabelled leads", async () => {
+    await renderLeadsPage(stubLeadApi(unlabelled("default")));
+    fireEvent.click(screen.getByRole("button", { name: /^Label/ }));
+    expect(screen.getByRole("option", { name: "Unlabelled" })).toBeInTheDocument();
+  });
+});
+
 describe("the leads list", () => {
   const lead = (id: number, extra: object = {}) => ({ id: `lead-${id}`, leadgenId: String(id), leadName: `Buyer ${id}`, phone: "+919800000001", facebookPage: "Chennai Homes", adName: "karuvi", leadDate: "2026-11-05T09:00:00.000Z", status: "Working", label: "Warm", labelSource: "ai", ...extra });
   const rows = () => screen.getAllByRole("row").slice(1);

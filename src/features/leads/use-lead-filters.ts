@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { GOOGLE_CAMPAIGN_ID_PATTERN, SOURCES_WITHOUT_PAGE_AD, type LeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
+import { GOOGLE_CAMPAIGN_ID_PATTERN, SOURCES_WITHOUT_PAGE_AD, type ShownLeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
 
 export type Quick = "All Leads" | "Today Leads" | "This Month Leads";
 export type AssigneeOption = { userId: string; fullName: string };
@@ -40,7 +40,7 @@ export function useLeadFilters({ autoSelectDefaultAd, onError }: { autoSelectDef
   const [search, setSearch] = useState("");
   const [quick, setQuick] = useState<Quick>("All Leads");
   const [status, setStatus] = useState<LeadStatus | "">("");
-  const [label, setLabel] = useState<LeadLabel | "">("");
+  const [label, setLabel] = useState<ShownLeadLabel | "">("");
   // "me", "unassigned", a member's user id, or "" for everyone. Only the leads page offers it; the dashboard never sets it.
   const [assignee, setAssignee] = useState("");
   // A lead source, or "" for all of them. Leads page only, like assignee: the dashboard never sets it.

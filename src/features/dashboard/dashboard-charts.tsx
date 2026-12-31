@@ -5,7 +5,7 @@ import type { DashboardStats } from "@/lib/server/dashboard-service";
 import { CHART_COLORS, formatBucketLabel, formatBucketTooltip, formatCount, rankStatuses } from "@/features/dashboard/dashboard-format";
 import { LEAD_STATUSES, statusHighlight, type LeadStatus } from "@/features/leads/lead-options";
 
-const LABEL_COLORS: Record<string, string> = { Hot: "var(--chart-hot)", Warm: "var(--chart-warm)", Cold: "var(--chart-cold)", "Not Interested": "var(--chart-muted)" };
+const LABEL_COLORS: Record<string, string> = { Hot: "var(--chart-hot)", Warm: "var(--chart-warm)", Cold: "var(--chart-cold)", "Not Interested": "var(--chart-muted)", Unlabelled: "var(--chart-unlabelled)" };
 
 const tooltipStyle = { background: "var(--surface)", border: "1px solid var(--border-strong)", borderRadius: 8, color: "var(--text)", fontSize: 13 } as const;
 const axisTick = { fill: "var(--text-muted)", fontSize: 12 } as const;

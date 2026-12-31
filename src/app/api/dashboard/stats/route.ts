@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createErrorResponse, createSuccessResponse, parseJsonBody } from "@/app/api/meta/_lib/route-utils";
 import { DASHBOARD_PLATFORM_IDS, DEFAULT_DASHBOARD_PLATFORM, getDashboardPlatform } from "@/features/dashboard/dashboard-platforms";
-import { GOOGLE_CAMPAIGN_ID_PATTERN, LEAD_LABELS, LEAD_STATUSES } from "@/features/leads/lead-options";
+import { GOOGLE_CAMPAIGN_ID_PATTERN, LEAD_STATUSES, SHOWN_LEAD_LABELS } from "@/features/leads/lead-options";
 import { getDashboardStats } from "@/lib/server/dashboard-service";
 import { resolveTenantRequestContext } from "@/lib/server/tenant-context";
 
@@ -20,7 +20,7 @@ const requestSchema = z.object({
   adId: z.string().min(1).max(100).or(z.literal("unattributed")).optional(),
   campaignId: z.string().regex(GOOGLE_CAMPAIGN_ID_PATTERN).or(z.literal("unattributed")).optional(),
   status: z.enum(LEAD_STATUSES).optional(),
-  label: z.enum(LEAD_LABELS).optional(),
+  label: z.enum(SHOWN_LEAD_LABELS).optional(),
 }).strict().superRefine((request, context) => {
   const { filters } = getDashboardPlatform(request.platform);
   if (request.pageRecordId && !filters.page) context.addIssue({ code: "custom", path: ["pageRecordId"], message: "The Page filter does not apply to this platform." });

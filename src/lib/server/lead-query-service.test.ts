@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FINAL_LEAD_STATUSES } from "@/features/leads/lead-options";
+import { FINAL_LEAD_STATUSES, LEAD_LABELS, SHOWN_LEAD_LABELS } from "@/features/leads/lead-options";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { countLeadsSavedSince, countNewLeadsOnFirstPage, deleteLead, getLeadFilterOptions, getLeadFormAnswers, getLeadsCursor, deleteLeads, queryLeads, resolveTenantTimezone, updateLeadDetails, updateLeadSecondStatus, updateLeadTriage } from "@/lib/server/lead-query-service";
+
+const unlabelledSql = () => readFileSync(join(process.cwd(), "supabase", "migrations", "20261231200000_unlabelled_leads.sql"), "utf8");
 
 const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/server/supabase-admin", () => ({ getSupabaseAdminClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
@@ -1073,5 +1075,20 @@ describe("the web table's order and details", () => {
     const sql = readFileSync(join(process.cwd(), "supabase", "migrations", "20261231150000_leads_list.sql"), "utf8");
     const lists = [...sql.matchAll(/status (?:not )?in \(([^)]*)\)/g)].map((match) => [...match[1].matchAll(/'([^']+)'/g)].map((item) => item[1]).sort());
     expect(lists).toEqual([[...FINAL_LEAD_STATUSES].sort(), [...FINAL_LEAD_STATUSES].sort()]);
+    // The rule was written again when Unlabelled came.
+    const latest = /set expression as \(\s*case\s*when status in \(([^)]*)\) then 5/.exec(unlabelledSql())![1];
+    expect([...latest.matchAll(/'([^']+)'/g)].map((item) => item[1]).sort()).toEqual([...FINAL_LEAD_STATUSES].sort());
+  });
+
+  it("the database accepts and counts exactly the labels the app shows, and a new lead starts Unlabelled", () => {
+    const sql = unlabelledSql();
+    const labels = (text: string) => [...text.matchAll(/'([^']+)'/g)].map((item) => item[1]).sort();
+    const shown = [...SHOWN_LEAD_LABELS].sort();
+    expect(labels(/check \(label in \(([^)]*)\)/.exec(sql)![1])).toEqual(shown);
+    expect(labels(/check \(final_label in \(([^)]*)\)/.exec(sql)![1])).toEqual(shown);
+    expect(labels(/from \(values ([^;]*?)\) as v\(label, ord\)/.exec(sql)![1])).toEqual(shown);
+    expect(sql).toContain("alter column label set default 'Unlabelled'");
+    expect(sql).toContain("alter column final_label set default 'Unlabelled'");
+    expect(LEAD_LABELS).not.toContain("Unlabelled");
   });
 });

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { LeadLabel, LeadStatus, TaskRepeatRule } from "@/features/leads/lead-options";
+import type { ShownLeadLabel, LeadStatus, TaskRepeatRule } from "@/features/leads/lead-options";
 import { AppError } from "@/lib/server/app-error";
 import type { CrmAccessGranted } from "@/lib/server/auth/access";
 import { resolveTenantTimezone } from "@/lib/server/lead-query-service";
@@ -9,7 +9,7 @@ import { getSupabaseAdminClient } from "@/lib/server/supabase-admin";
 export interface TodayTask { id: string; title: string; dueAt: string; repeatRule: TaskRepeatRule; }
 export interface TodayLead {
   leadId: string; leadName: string | null; phone: string | null; email: string | null;
-  status: LeadStatus; label: LeadLabel; adName: string | null; facebookPage: string | null;
+  status: LeadStatus; label: ShownLeadLabel; adName: string | null; facebookPage: string | null;
   arrivedAt: string; assignedUserId: string | null; ownerName: string | null;
   /** Calendar days on the company clock since the follow-up was due (a New Lead: since it arrived). */
   daysLate: number;

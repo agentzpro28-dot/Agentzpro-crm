@@ -28,7 +28,7 @@ export function dueText(lead: TodayLead, timezone: string, now = Date.now()): st
 
 /** Why this lead is first, from the same facts that put it there. */
 export function whyFirst(lead: TodayLead): string {
-  const label = lead.label === "Not Interested" ? "" : ` This is a ${lead.label} lead.`;
+  const label = lead.label === "Not Interested" || lead.label === "Unlabelled" ? "" : ` This is a ${lead.label} lead.`;
   if (!lead.task) return `${lead.daysLate > 0 ? `New lead, waiting ${days(lead.daysLate)} for a first call.` : "New lead that arrived today and has not been called yet."}${label}`;
   if (lead.daysLate > 0) return `No other follow-up has waited longer: ${days(lead.daysLate)} late.${label}`;
   return `Nothing is late from earlier days, so today's calls come next.${label}`;

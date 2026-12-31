@@ -5,7 +5,7 @@ import { AppError } from "@/lib/server/app-error";
 import { getSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import type { TenantRequestContext } from "@/lib/server/tenant-context";
 import type { LeadDetails } from "@/features/leads/lead-details";
-import { GOOGLE_CAMPAIGN_ID_PATTERN, LEAD_SOURCE_LABELS, LEAD_SOURCES, type LeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
+import { GOOGLE_CAMPAIGN_ID_PATTERN, LEAD_SOURCE_LABELS, LEAD_SOURCES, type LeadLabel, type LeadSource, type LeadStatus, type ShownLeadLabel } from "@/features/leads/lead-options";
 import { describeNewLead } from "@/features/leads/new-lead-alert-text";
 import { listAssignableMembers, loadProfileNames, type AssignableMember } from "@/lib/server/lead-assignment-service";
 import { EMAIL_FIELD_KEYS, NAME_FIELD_KEYS, PHONE_FIELD_KEYS } from "@/lib/server/lead-redaction";
@@ -24,7 +24,7 @@ export interface LeadSearchRequest {
   /** A Google Ads campaign id (digits only, checked by the routes) or "unattributed". */
   campaignId?: string | "unattributed";
   status?: LeadStatus;
-  label?: LeadLabel;
+  label?: ShownLeadLabel;
   /** "me" (the signed-in member), "unassigned", or a member's user id. */
   assignee?: string;
   source?: LeadSource;
@@ -46,7 +46,7 @@ export type LeadLabelSource = "default" | "ai" | "telecaller";
 export interface LeadRow {
   id: string; leadgenId: string; leadName: string | null; email: string | null; phone: string | null;
   adId: string | null; facebookPage: string; adName: string; leadDate: string; source: LeadSource;
-  status: LeadStatus; label: LeadLabel; labelSource: LeadLabelSource;
+  status: LeadStatus; label: ShownLeadLabel; labelSource: LeadLabelSource;
   /** An optional second status shown after the main one ("Site visit done, Disqualified"). Never on the timeline. */
   secondStatus: LeadStatus | null;
   /** Who owns the lead; null = Unassigned. The name is resolved from the member's profile. */
@@ -241,7 +241,7 @@ function applyLeadFilters<Q extends LeadFilterBuilder<Q>>(query: Q, context: Ten
 /** The table's order (newest lead date first by default, id breaking ties), shared like the filters above. */
 function applyLeadOrder<Q extends LeadFilterBuilder<Q>>(query: Q, request: LeadSearchRequest): Q {
   const sortField = request.sortField ?? "leadDate";
-  // Hot, Warm, Cold, Not Interested, then won and lost; newest first in each (lead_data_tenant_strength_idx).
+  // Hot, Warm and Unlabelled, Cold, Not Interested, then won and lost; newest first in each (lead_data_tenant_strength_idx).
   if (sortField === "strength") return query.order("sort_strength", { ascending: true }).order("lead_created_time", { ascending: false }).order("id", { ascending: false });
   const ascending = (request.sortDirection ?? "desc") === "asc";
   return query.order(sortField === "leadName" ? "lead_name" : "lead_created_time", { ascending, nullsFirst: false }).order("id", { ascending });
@@ -420,7 +420,7 @@ export async function getLeadFilterOptions(context: TenantRequestContext, isOwne
  * checks the actor is an active member of the tenant and hands it to the trigger that writes the Lead
  * Timeline row in the same transaction. Label changes are not part of the timeline and stay a direct update.
  */
-export async function updateLeadTriage(context: TenantRequestContext, leadId: string, update: { status: LeadStatus } | { label: LeadLabel }): Promise<{ id: string; status: LeadStatus; label: LeadLabel; labelSource: LeadLabelSource }> {
+export async function updateLeadTriage(context: TenantRequestContext, leadId: string, update: { status: LeadStatus } | { label: LeadLabel }): Promise<{ id: string; status: LeadStatus; label: ShownLeadLabel; labelSource: LeadLabelSource }> {
   if ("status" in update) {
     const { data, error } = await getSupabaseAdminClient().rpc("update_lead_status", {
       p_tenant_id: context.tenantId, p_lead_id: leadId, p_status: update.status, p_actor_user_id: context.userId,
@@ -431,7 +431,7 @@ export async function updateLeadTriage(context: TenantRequestContext, leadId: st
     }
     const row = (Array.isArray(data) ? data[0] : data) as { lead_id: string; lead_status: string; lead_label: string; lead_label_source: string | null } | null | undefined;
     if (!row) throw new AppError("Lead not found for this tenant.", { status: 404, code: "LEAD_NOT_FOUND" });
-    return { id: String(row.lead_id), status: row.lead_status as LeadStatus, label: row.lead_label as LeadLabel, labelSource: (row.lead_label_source as LeadLabelSource) ?? "telecaller" };
+    return { id: String(row.lead_id), status: row.lead_status as LeadStatus, label: row.lead_label as ShownLeadLabel, labelSource: (row.lead_label_source as LeadLabelSource) ?? "telecaller" };
   }
   const { data, error } = await getSupabaseAdminClient().from("lead_data")
     .update({ label: update.label })
@@ -441,7 +441,7 @@ export async function updateLeadTriage(context: TenantRequestContext, leadId: st
     .maybeSingle();
   if (error) throw new AppError("The lead could not be updated.", { status: 500, code: "LEAD_UPDATE_FAILED" });
   if (!data) throw new AppError("Lead not found for this tenant.", { status: 404, code: "LEAD_NOT_FOUND" });
-  return { id: String(data.id), status: data.status as LeadStatus, label: data.label as LeadLabel, labelSource: (data.label_source as LeadLabelSource) ?? "telecaller" };
+  return { id: String(data.id), status: data.status as LeadStatus, label: data.label as ShownLeadLabel, labelSource: (data.label_source as LeadLabelSource) ?? "telecaller" };
 }
 /**
  * Sets (or with null, removes) a lead's second status. A direct tenant-scoped update, like the label: it is not part
