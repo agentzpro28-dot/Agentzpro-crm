@@ -1167,11 +1167,14 @@ describe("the leads list", () => {
   const lead = (id: number, extra: object = {}) => ({ id: `lead-${id}`, leadgenId: String(id), leadName: `Buyer ${id}`, phone: "+919800000001", facebookPage: "Chennai Homes", adName: "karuvi", leadDate: "2026-11-05T09:00:00.000Z", status: "Working", label: "Warm", labelSource: "ai", ...extra });
   const rows = () => screen.getAllByRole("row").slice(1);
   const rowOf = (name: string) => screen.getByText(name).closest("tr")!;
+  /** The answer to the first load, then to each "Show more". */
   let pages: unknown[][];
+  const after = (page: number) => ({ strength: page, date: "2026-11-05T09:00:00.123456+00:00", id: PAGE_ID });
   let total: number;
   let asked: Record<string, unknown>[];
   let failQuery: boolean;
   let deleted: string[];
+  let fresh: unknown;
 
   beforeEach(() => {
     localStorage.clear();
@@ -1185,9 +1188,14 @@ describe("the leads list", () => {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         asked.push(body);
         if (failQuery) return jsonResponse({ error: { message: "Leads could not be loaded." } }, 500);
-        return jsonResponse({ items: pages[Number(body.page ?? 1) - 1] ?? [], total, timezone: "Asia/Kolkata", cursor: null });
+        if (body.leadId) return jsonResponse({ items: [fresh], total: 1, timezone: "Asia/Kolkata", next: null });
+        const page = body.after ? (body.after as { strength: number }).strength : 0;
+        return jsonResponse({ items: pages[page] ?? [], total: page ? 1 : total, next: page + 1 < pages.length ? after(page + 1) : null, timezone: "Asia/Kolkata", cursor: null });
       }
       if (url === "/api/leads/bulk-delete") { const { ids } = JSON.parse(String(init?.body)) as { ids: string[] }; deleted.push(...ids); return jsonResponse({ deletedIds: ids }); }
+      if (url.includes("/activities")) return jsonResponse({ items: [], nextCursor: null });
+      if (url.endsWith("/tasks")) return jsonResponse({ openTask: null });
+      if (url.startsWith("/api/leads/lead-")) return jsonResponse({ answers: [] });
       return jsonResponse({ count: 0 });
     }));
   });
@@ -1218,26 +1226,42 @@ describe("the leads list", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Show more (50 of 52)" }));
     await screen.findByText("Buyer 52");
     expect(rows()).toHaveLength(52);
-    expect(asked[1]).toEqual({ quickFilter: "all", ...TABLE, page: 2 });
+    expect(asked[1]).toEqual({ quickFilter: "all", ...TABLE, after: after(1) });
     expect(screen.queryByRole("button", { name: /Show more/ })).toBeNull();
   });
 
-  it("goes back to the first gap after a delete, so no lead is skipped", async () => {
-    pages = [Array.from({ length: 50 }, (_, index) => lead(index + 1)), [lead(52)]];
-    total = 52;
+  it("continues where the server said after a delete and a failed try", async () => {
+    pages = [[lead(1), lead(2)], [lead(3)]];
+    total = 3;
     render(<LeadsPageClient />);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Buyer 1" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Buyer 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete (1)" }));
-    await waitFor(() => expect(screen.queryByText("Buyer 1")).toBeNull());
-    expect(deleted).toEqual(["lead-1"]);
-    pages = [Array.from({ length: 50 }, (_, index) => lead(index + 2)), [lead(52)]];
-    total = 51;
-    fireEvent.click(screen.getByRole("button", { name: "Show more (49 of 51)" }));
-    await screen.findByText("Buyer 51");
-    expect(asked.at(-1)?.page).toBe(1);
-    fireEvent.click(screen.getByRole("button", { name: "Show more (50 of 51)" }));
-    await screen.findByText("Buyer 52");
-    expect(rows()).toHaveLength(51);
+    await waitFor(() => expect(screen.queryByText("Buyer 2")).toBeNull());
+    expect(deleted).toEqual(["lead-2"]);
+    failQuery = true;
+    fireEvent.click(screen.getByRole("button", { name: "Show more (1 of 2)" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Leads could not be loaded.");
+    failQuery = false;
+    fireEvent.click(screen.getByRole("button", { name: "Show more (1 of 2)" }));
+    await screen.findByText("Buyer 3");
+    expect(asked.at(-1)?.after).toEqual(after(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("2 leads")).toBeInTheDocument();
+  });
+
+  it("only looking at a late lead keeps its colour; closing it reads the row again", async () => {
+    pages = [[lead(1, { needsAttention: true }), lead(2)]];
+    fresh = lead(1, { needsAttention: true });
+    render(<LeadsPageClient />);
+    const open = async () => { fireEvent.click(await screen.findByRole("button", { name: "Open profile of Buyer 1" })); await screen.findByRole("dialog"); };
+    await open();
+    expect(rowOf("Buyer 2").previousElementSibling).toHaveAttribute("data-tone", "attention");
+    fireEvent.click(screen.getByRole("button", { name: "Close lead details" }));
+    await waitFor(() => expect(asked.at(-1)).toEqual({ leadId: "lead-1", pageSize: 1, withDetails: true }));
+    fresh = lead(1, { needsAttention: false });
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Close lead details" }));
+    await waitFor(() => expect(rowOf("Buyer 2").previousElementSibling).not.toHaveAttribute("data-tone"));
   });
 
   it("lets at most 100 leads be ticked for one delete", async () => {
@@ -1290,10 +1314,31 @@ describe("the leads list", () => {
     expect(await screen.findByText("Buyer 1")).toBeInTheDocument();
   });
 
-  it("a failed load shows the error, never an empty list", async () => {
+  it("a late failure of Show more never lands on the list of a newer filter", async () => {
+    pages = [[lead(1)], [lead(2)]]; total = 2;
+    render(<LeadsPageClient />);
+    const button = await screen.findByRole("button", { name: "Show more (1 of 2)" });
+    const answer = globalThis.fetch;
+    let fail = () => undefined as void;
+    vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(init?.body).includes('"after"')
+      ? new Promise<Response>((_resolve, reject) => { fail = () => reject(new TypeError("offline")); }) : answer(input, init)));
+    fireEvent.click(button);
+    pages = [[lead(3)]]; total = 1;
+    await chooseFilter("Label", "Hot");
+    await screen.findByText("Buyer 3");
+    await act(async () => { fail(); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("a failed load shows the error, never an empty list, and can be tried again", async () => {
     failQuery = true;
     render(<LeadsPageClient />);
     expect(await screen.findByText("Leads could not be loaded.")).toBeInTheDocument();
     expect(screen.queryByText("No leads yet.")).toBeNull();
+    failQuery = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Buyer 1")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

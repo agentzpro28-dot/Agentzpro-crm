@@ -99,10 +99,10 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
   const [total, setTotal] = useState<number | null>(null);
   const { sort, chooseSort, showNewest } = useLeadSort();
   const [loadingMore, setLoadingMore] = useState(false);
-  /** A failed load is not an empty list: only the error shows then. */
-  const [loadFailed, setLoadFailed] = useState(false);
-  /** The page "Show more" reads next. Deleting rows moves the others up, so it then goes back to the first gap. */
-  const nextPage = useRef(2);
+  /** Why the last load failed. A failed load is not an empty list, and the next good one clears it. */
+  const [loadError, setLoadError] = useState<string | null>(null);
+  /** Where "Show more" continues, exactly as the server said: rows on screen may have been edited since. Null = all loaded. */
+  const [next, setNext] = useState<unknown>(null);
   /** The request of the last full load; "Show more" always continues that one, never the live filter state. */
   const loadedBody = useRef<Record<string, unknown> | null>(null);
   const [timezone, setTimezone] = useState("UTC");
@@ -145,13 +145,13 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
         const body: Record<string, unknown> = { ...filters.filterBody(), pageSize: PAGE_SIZE, ...order };
         const response = await fetch("/api/leads/query", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, withDetails: true }) });
         if (!response.ok) throw new Error(await readError(response, "Leads could not be loaded."));
-        const result = await response.json() as { items: Lead[]; total?: number; timezone: string; cursor?: string | null };
+        const result = await response.json() as { items: Lead[]; total?: number; next?: unknown; timezone: string; cursor?: string | null };
         if (active) {
-          setLeads(result.items); setTotal(result.total ?? result.items.length); setTimezone(result.timezone); setSelectedLeadIds([]); setLoadFailed(false);
-          nextPage.current = 2; loadedBody.current = body;
+          setLeads(result.items); setTotal(result.total ?? result.items.length); setTimezone(result.timezone); setSelectedLeadIds([]); setLoadError(null);
+          setNext(result.next ?? null); loadedBody.current = body;
           if (typeof result.cursor === "string" || result.cursor === null) setNewLeadsSnapshot({ body, cursor: result.cursor });
         }
-      } catch (cause) { if (active) { setLoadFailed(true); setError(cause instanceof Error ? cause.message : "Leads could not be loaded."); } }
+      } catch (cause) { if (active) setLoadError(cause instanceof Error ? cause.message : "Leads could not be loaded."); }
       finally { if (active) setLoading(false); }
     }
     void loadLeads();
@@ -159,23 +159,23 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
     // eslint-disable-next-line react-hooks/exhaustive-deps -- filterBody() is a pure function of exactly these values
   }, [quick, status, label, assignee, source, from, to, pageRecordId, adId, campaignId, search, reloadKey, sort]);
 
-  /** Adds the next leads below the ones on screen. Leads that arrived meanwhile push rows down, so a row can come twice: it is shown once. */
+  /** Adds the next leads below the ones on screen. A lead whose label or status changed meanwhile can come again: it is shown once. */
   async function loadMore(): Promise<void> {
     const body = loadedBody.current;
-    if (!body || loading || loadingMore) return;
+    if (!body || !next || loading || loadingMore || isDeleting) return;
     setLoadingMore(true);
     try {
-      const response = await fetch("/api/leads/query", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, page: nextPage.current, withDetails: true }) });
+      const response = await fetch("/api/leads/query", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, after: next, withDetails: true }) });
       if (!response.ok) throw new Error(await readError(response, "Leads could not be loaded."));
-      const result = await response.json() as { items: Lead[]; total?: number };
+      const result = await response.json() as { items: Lead[]; next?: unknown };
       // The filters or the order changed while this was on its way: it belongs to a table that is gone.
       if (loadedBody.current !== body) return;
-      nextPage.current += 1;
+      setNext(result.next ?? null);
+      setLoadError(null);
       setLeads((current) => { const shown = new Set(current.map((lead) => lead.id)); return [...current, ...result.items.filter((lead) => !shown.has(lead.id))]; });
-      // An empty page is the end of the list, whatever the count said.
-      setTotal((current) => result.items.length === 0 ? null : result.total ?? current);
-      if (result.items.length === 0) setReloadKey((key) => key + 1);
-    } catch (cause) { setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : "Leads could not be loaded."); }
+    } catch (cause) {
+      if (loadedBody.current === body) setLoadError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : "Leads could not be loaded.");
+    }
     finally { setLoadingMore(false); }
   }
 
@@ -228,7 +228,6 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
       if (!response.ok) throw new Error(result?.error?.message ?? "Selected leads could not be deleted.");
       setLeads((current) => current.filter((lead) => !selectedLeadIds.includes(lead.id)));
       setTotal((current) => (current === null ? null : Math.max(0, current - count)));
-      nextPage.current = Math.floor((leads.length - count) / PAGE_SIZE) + 1;
       setSelectedLeadIds([]);
       globalThis.alert(`${count} lead${count === 1 ? "" : "s"} deleted.`);
     } catch (cause) {
@@ -278,7 +277,7 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
     setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, secondStatus } : existing));
   }, []);
   const applyOpenTask = useCallback((leadId: string, hasOpenTask: boolean, title?: string | null) => {
-    setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, hasOpenTask, needsAttention: hasOpenTask ? false : existing.needsAttention, openTaskTitle: hasOpenTask ? title ?? existing.openTaskTitle ?? null : null } : existing));
+    setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, hasOpenTask, openTaskTitle: hasOpenTask ? title ?? existing.openTaskTitle ?? null : null } : existing));
   }, []);
   const applyAssignee = useCallback((leadId: string, assignedUserId: string | null, assigneeName: string | null) => {
     setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, assignedUserId, assigneeName } : existing));
@@ -286,7 +285,18 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
   const applyDetails = useCallback((leadId: string, details: LeadDetails) => {
     setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, details } : existing));
   }, []);
-  const closeDrawer = useCallback(() => setDrawerLeadId(null), []);
+  /**
+   * Closing a lead reads its row again: a note or a task may have ended "needs attention", which only the database can
+   * tell. The row keeps its place. Best effort: if it fails, the row stays as it was.
+   */
+  const closeDrawer = useCallback(() => {
+    setDrawerLeadId(null);
+    if (!drawerLeadId) return;
+    void fetch("/api/leads/query", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ leadId: drawerLeadId, pageSize: 1, withDetails: true }) })
+      .then(async (response) => response.ok ? (await response.json() as { items: Lead[] }).items[0] ?? null : null)
+      .then((fresh) => { if (fresh) setLeads((current) => current.map((existing) => existing.id === fresh.id ? fresh : existing)); })
+      .catch(() => undefined);
+  }, [drawerLeadId]);
   const closeAddLead = useCallback(() => setIsAddLeadOpen(false), []);
   // A new call-in lead can bring a filter choice the page has not loaded yet (a Google Ads campaign, or the first
   // unattributed Google Ads lead), so the filter choices reload together with the table. Deleting does the same.
@@ -317,7 +327,7 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
 
   return <div className="mvp-leads">
     <LeadFilterBar filters={filters} showAssignee showSource showCampaign={isGoogleAds} pageAdDisabled={pageAdDisabled} sources={sources ?? LOADING_SOURCES} actions={<>
-      <button className="mvp-gradient-button mvp-gradient-button--delete" type="button" disabled={selectedLeadIds.length === 0 || isDeleting} onClick={() => void deleteSelectedLeads()}>
+      <button className="mvp-gradient-button mvp-gradient-button--delete" type="button" disabled={selectedLeadIds.length === 0 || isDeleting || loadingMore} onClick={() => void deleteSelectedLeads()}>
         <Trash2 size={16} />{isDeleting ? "Deleting..." : selectedLeadIds.length > 0 ? `Delete (${selectedLeadIds.length})` : "Delete"}
       </button>
       <button className="mvp-gradient-button mvp-gradient-button--download" type="button" onClick={() => void download()}>
@@ -325,6 +335,7 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
       </button>
     </>} />
     {error ? <div className="mvp-inline-error">{error}</div> : null}
+    {loadError ? <div className="mvp-inline-error" role="alert"><span>{loadError}</span><button type="button" onClick={() => setReloadKey((key) => key + 1)}>Try again</button></div> : null}
     <LeadActiveFilters filters={filters} />
     <LeadAlertsNudge />
     {newLeadCount > 0 ? <div className="notice notice--info mvp-new-leads-banner" role="status">
@@ -340,14 +351,14 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
     </div>
     <section className="mvp-table-wrap"><table className="mvp-table" aria-busy={loading || undefined}><thead><tr><th aria-hidden="true" /><th className="mvp-lead-profile-cell">Profile</th>{COLUMNS.map((heading) => <th key={heading}>{heading}</th>)}</tr></thead><tbody>
       {loading && leads.length === 0 ? [0, 1, 2, 3, 4, 5].map((row) => <tr key={row} className="mvp-lead-placeholder"><td colSpan={COLUMN_COUNT}>{row === 0 ? <span className="sr-only">Loading leads...</span> : null}<span aria-hidden="true" /></td></tr>) : null}
-      {!loading && leads.length === 0 && !loadFailed ? <tr><td className="mvp-empty" colSpan={COLUMN_COUNT}>{filters.hasActiveFilters
+      {!loading && leads.length === 0 && !loadError ? <tr><td className="mvp-empty" colSpan={COLUMN_COUNT}>{filters.hasActiveFilters
         ? <>No leads match. <button type="button" className="mvp-text-button" onClick={filters.reset}>Clear filters</button></> : "No leads yet."}</td></tr> : null}
       {leads.map((lead) => <LeadTableRow key={lead.id} lead={lead} timezone={timezone} selected={selectedLeadIds.includes(lead.id)}
         selectable={selectedLeadIds.length < MAX_BULK_DELETE_LEADS || selectedLeadIds.includes(lead.id)}
         openDropdown={openRowDropdown === `${lead.id}:status` ? "status" : openRowDropdown === `${lead.id}:label` ? "label" : null} onOpenDropdown={setOpenRowDropdown}
         onToggle={toggleLeadSelection} onOpenProfile={openProfile} onStatus={updateStatus} onLabel={updateLabel} onSamePhone={showSamePhone} />)}
     </tbody></table></section>
-    {total !== null && leads.length > 0 && leads.length < total ? <button type="button" className="button button--secondary mvp-leads-more" disabled={loading || loadingMore} onClick={() => void loadMore()}>
+    {next && total !== null ? <button type="button" className="button button--secondary mvp-leads-more" disabled={loading || loadingMore || isDeleting} onClick={() => void loadMore()}>
       {loadingMore ? "Loading..." : `Show more (${leads.length} of ${total.toLocaleString("en-IN")})`}
     </button> : null}
     {drawerLead ? <LeadDrawer key={drawerLead.id} lead={drawerLead} initialPendingStatus={drawerPendingStatus ?? undefined} scrollToTimeline={focusedLead?.id === drawerLead.id} timezone={timezone} onClose={closeDrawer} assignees={filters.options.assignees} isOwner={filters.options.isOwner} onAssigneeChange={applyAssignee} onStatusChange={applyStatus} onSecondStatusChange={applySecondStatus} onOpenTaskChange={applyOpenTask} onDetailsChange={applyDetails} /> : null}

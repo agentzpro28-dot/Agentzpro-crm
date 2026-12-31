@@ -970,7 +970,7 @@ describe("updateLeadDetails", () => {
 });
 
 describe("the web table's order and details", () => {
-  const LEAD = { id: "lead-1", leadgen_id: "1", lead_source: "facebook", status: "Working", label: "Hot", lead_created_time: "2026-12-30T00:00:00Z", buyer_need: "Plot", budget_from: null, budget_to: "4000000" };
+  const LEAD = { id: "lead-1", leadgen_id: "1", lead_source: "facebook", status: "Working", label: "Hot", lead_created_time: "2026-12-30T00:00:00Z", sort_strength: 1, buyer_need: "Plot", budget_from: null, budget_to: "4000000" };
   function stubTable() {
     const leads = builder({ data: [LEAD], error: null, count: 7 });
     mocks.from.mockImplementation((table: string) => table === "tenants" ? builder({ data: { timezone: "Asia/Kolkata" }, error: null }) : table === "lead_data" ? leads : builder({ data: [], error: null }));
@@ -981,6 +981,28 @@ describe("the web table's order and details", () => {
     const leads = stubTable();
     await queryLeads(context, { sortField: "strength" });
     expect(leads.order.mock.calls).toEqual([["sort_strength", { ascending: true }], ["lead_created_time", { ascending: false }], ["id", { ascending: false }]]);
+  });
+
+  it("says where to continue, and continues after that lead instead of at a row number", async () => {
+    const leads = stubTable();
+    mocks.rpc.mockResolvedValue({ data: [], error: null });
+    const { next } = await queryLeads(context, { withDetails: true, sortField: "strength" });
+    expect(next).toEqual({ strength: 1, date: "2026-12-30T00:00:00Z", id: "lead-1" });
+    await queryLeads(context, { withDetails: true, sortField: "strength", after: next! });
+    expect(leads.gte).toHaveBeenCalledWith("sort_strength", 1);
+    expect(leads.or).toHaveBeenLastCalledWith('sort_strength.gt.1,and(sort_strength.eq.1,or(lead_created_time.lt."2026-12-30T00:00:00Z",and(lead_created_time.eq."2026-12-30T00:00:00Z",id.lt.lead-1)))');
+    await queryLeads(context, { withDetails: true, after: next! });
+    expect(leads.lte).toHaveBeenCalledWith("lead_created_time", "2026-12-30T00:00:00Z");
+    expect(leads.or).toHaveBeenLastCalledWith('lead_created_time.lt."2026-12-30T00:00:00Z",and(lead_created_time.eq."2026-12-30T00:00:00Z",id.lt.lead-1)');
+    expect(leads.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
+  });
+
+  it("ends the list when nothing is left", async () => {
+    stubTable();
+    mocks.from.mockImplementation((table: string) => table === "tenants" ? builder({ data: { timezone: "Asia/Kolkata" }, error: null }) : builder({ data: table === "lead_data" ? [LEAD] : [], error: null, count: 1 }));
+    mocks.rpc.mockResolvedValue({ data: [], error: null });
+    expect((await queryLeads(context, { withDetails: true })).next).toBeNull();
+    expect(await queryLeads(context, {})).not.toHaveProperty("next");
   });
 
   it("adds need, budget and flags for this tenant's rows only when asked", async () => {

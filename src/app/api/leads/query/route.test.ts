@@ -76,3 +76,32 @@ describe("lead table query route: the new-leads cursor", () => {
     expect("cursor" in (await response.json() as Record<string, unknown>)).toBe(false);
   });
 });
+
+describe("lead table query route: Show more", () => {
+  const after = { strength: 2, date: "2026-12-30T00:00:00.123456+00:00", id: "11111111-1111-4111-8111-111111111111" };
+  beforeEach(() => {
+    mocks.context.mockReset().mockResolvedValue({ tenantId: "tenant-a", userId: "user-a" });
+    mocks.query.mockReset().mockResolvedValue({ items: [], total: 0 });
+    mocks.cursor.mockReset();
+  });
+
+  it("continues after a lead, without reading the new-leads cursor again", async () => {
+    const body = { sortField: "strength", pageSize: 50, withDetails: true, after };
+    expect((await POST(post(body))).status).toBe(200);
+    expect(mocks.query).toHaveBeenCalledWith({ tenantId: "tenant-a", userId: "user-a" }, body);
+    expect(mocks.cursor).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a date that adds a filter", { withDetails: true, after: { ...after, date: '2026-12-30",tenant_id.neq."x' } }],
+    ["an id that adds a filter", { withDetails: true, after: { ...after, id: "1),or(id.neq.1" } }],
+    ["an unknown strength", { withDetails: true, after: { ...after, strength: 9 } }],
+    ["a page number as well", { withDetails: true, after, page: 2 }],
+    ["an order it cannot continue in", { withDetails: true, after, sortField: "leadName" }],
+    ["the other direction", { withDetails: true, after, sortDirection: "asc" }],
+    ["no details", { after }],
+  ])("refuses %s", async (_name, body) => {
+    expect((await POST(post(body))).status).toBe(400);
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+});

@@ -33,7 +33,14 @@ export interface LeadSearchRequest {
   sortDirection?: "asc" | "desc";
   /** Also return need, budget, the duplicate count and needsAttention. Only the web table asks; the mobile app does not. */
   withDetails?: boolean;
+  /** Only the leads after this one, in the same order (see LeadPosition). */
+  after?: LeadPosition;
 }
+/**
+ * Where a lead stands in the table's order. "Show more" continues after the last loaded lead instead of at a row number:
+ * a label or status change moves leads up and down, and a row number would then silently skip one.
+ */
+export interface LeadPosition { strength: number; date: string; id: string }
 export type LeadLabelSource = "default" | "ai" | "telecaller";
 export interface LeadRow {
   id: string; leadgenId: string; leadName: string | null; email: string | null; phone: string | null;
@@ -54,7 +61,7 @@ export interface LeadRow {
   /** Only with withDetails: the next step is late, or nothing happened for more than 4 days. */
   needsAttention?: boolean;
 }
-export interface PaginatedLeadRows { items: LeadRow[]; total: number; page: number; pageSize: number; totalPages: number; timezone: string; }
+export interface PaginatedLeadRows { /** Only with withDetails: where to continue, null at the end. With `after`, total counts the leads after it. */ next?: LeadPosition | null; items: LeadRow[]; total: number; page: number; pageSize: number; totalPages: number; timezone: string; }
 
 /** The query builder calls the shared lead filters and order use; each returns the same builder. */
 interface LeadFilterBuilder<Q> {
@@ -81,10 +88,18 @@ export async function queryLeads(context: TenantRequestContext, request: LeadSea
   const pageSize = Math.min(100, Math.max(1, request.pageSize ?? 25));
   // The table needs the total for its pages; a download page does not, so it skips the exact count.
   let query = getSupabaseAdminClient().from("lead_data")
-    .select("id,leadgen_id,google_lead_id,google_campaign_id,custom_lead_ref,custom_source_name,portal_lead_ref,portal_project_name,magicbricks_lead_ref,magicbricks_project_name,housing_lead_ref,housing_project_name,sulekha_lead_ref,sulekha_service_name,nobroker_lead_ref,nobroker_project_name,olx_home_lead_ref,olx_home_project_name,roofandfloor_lead_ref,roofandfloor_project_name,lead_name,lead_email,lead_phone,ad_id,ad_name,lead_created_time,status,second_status,label,label_source,lead_source,came_from_platform,came_from_ref_name,assigned_user_id,buyer_need,budget_from,budget_to,facebook_pages!lead_data_facebook_page_record_id_fkey(facebook_page_name)", exportAll ? undefined : { count: "exact" })
+    .select("id,leadgen_id,google_lead_id,google_campaign_id,custom_lead_ref,custom_source_name,portal_lead_ref,portal_project_name,magicbricks_lead_ref,magicbricks_project_name,housing_lead_ref,housing_project_name,sulekha_lead_ref,sulekha_service_name,nobroker_lead_ref,nobroker_project_name,olx_home_lead_ref,olx_home_project_name,roofandfloor_lead_ref,roofandfloor_project_name,lead_name,lead_email,lead_phone,ad_id,ad_name,lead_created_time,status,second_status,label,label_source,lead_source,came_from_platform,came_from_ref_name,assigned_user_id,buyer_need,budget_from,budget_to,sort_strength,facebook_pages!lead_data_facebook_page_record_id_fkey(facebook_page_name)", exportAll ? undefined : { count: "exact" })
     .eq("tenant_id", context.tenantId);
   if (exportPage) query = query.lte("created_at", exportPage.savedBefore);
   if (request.leadId) query = query.eq("id", request.leadId);
+  if (request.after) {
+    // Date and id are checked by the route. The first filter only narrows the read to the right part of the index.
+    const { strength, date, id } = request.after;
+    const later = `lead_created_time.lt."${date}",and(lead_created_time.eq."${date}",id.lt.${id})`;
+    query = request.sortField === "strength"
+      ? query.gte("sort_strength", strength).or(`sort_strength.gt.${strength},and(sort_strength.eq.${strength},or(${later}))`)
+      : query.lte("lead_created_time", date).or(later);
+  }
   query = applyLeadOrder(applyLeadFilters(query, context, request, timezone), request);
   query = exportPage
     ? query.range(exportPage.offset, exportPage.offset + exportPage.limit - 1)
@@ -99,7 +114,9 @@ export async function queryLeads(context: TenantRequestContext, request: LeadSea
   if (names.status === "rejected") throw names.reason;
   if (taskFlags.status === "rejected") throw taskFlags.reason;
   const total = exportAll ? items.length : count ?? 0;
-  return { items, total, page: exportAll ? 1 : page, pageSize: exportAll ? items.length : pageSize, totalPages: exportAll ? 1 : Math.max(1, Math.ceil(total / pageSize)), timezone };
+  const last = data?.at(-1) as { sort_strength: number; lead_created_time: string; id: string } | undefined;
+  const next = last && total > items.length ? { strength: last.sort_strength, date: last.lead_created_time, id: last.id } : null;
+  return { ...(withDetails ? { next } : {}), items, total, page: exportAll ? 1 : page, pageSize: exportAll ? items.length : pageSize, totalPages: exportAll ? 1 : Math.max(1, Math.ceil(total / pageSize)), timezone };
 }
 
 /**
