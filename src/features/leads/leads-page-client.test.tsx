@@ -127,6 +127,9 @@ function stubLeadApi(dummyLeads: DummyLead[] = [], patchOptions: { fail?: boolea
   return sent;
 }
 
+/** What the table adds to the filters of every load. */
+const TABLE = { pageSize: 50, sortField: "strength", withDetails: true };
+
 const downloadedFiles: string[] = [];
 
 async function chooseFilter(field: string, option: string | RegExp) {
@@ -258,8 +261,8 @@ describe("downloading leads as CSV", () => {
 
     await waitFor(() => expect(sent.export).toHaveLength(1));
     // The table request is the same filters plus its page size; the CSV must never diverge from it.
-    const { pageSize, ...tableFilters } = sent.query.at(-1) as Record<string, unknown>;
-    expect(pageSize).toBe(100);
+    const { pageSize, sortField, withDetails, ...tableFilters } = sent.query.at(-1) as Record<string, unknown>;
+    expect({ pageSize, sortField, withDetails }).toEqual(TABLE);
     expect(sent.export[0]).toEqual(tableFilters);
   });
 
@@ -313,7 +316,7 @@ describe("downloading leads as CSV", () => {
     await waitFor(() => expect(sent.query.at(-1)).toMatchObject({ dateFrom: "2026-09-01", dateTo: "2026-09-10" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Today's Leads" }));
-    await waitFor(() => expect(sent.query.at(-1)).toEqual({ quickFilter: "today", pageSize: 100 }));
+    await waitFor(() => expect(sent.query.at(-1)).toEqual({ quickFilter: "today", ...TABLE }));
     expect(screen.queryByLabelText(/Remove Date filter/)).not.toBeInTheDocument();
 
     clickDownload();
@@ -333,7 +336,7 @@ describe("downloading leads as CSV", () => {
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-09-01" } });
     fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-09-10" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(sent.query.at(-1)).toEqual({ quickFilter: "all", dateFrom: "2026-09-01", dateTo: "2026-09-10", pageSize: 100 }));
+    await waitFor(() => expect(sent.query.at(-1)).toEqual({ quickFilter: "all", dateFrom: "2026-09-01", dateTo: "2026-09-10", ...TABLE }));
     expect(screen.queryByLabelText(/Remove Range filter/)).not.toBeInTheDocument();
 
     clickDownload();
@@ -380,7 +383,7 @@ describe("downloading leads as CSV", () => {
     expect(screen.queryByLabelText(/Remove To filter/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Remove Date filter: 2026-10-20 → 2026-10-25" }));
-    await waitFor(() => expect(sent.query.at(-1)).toEqual({ quickFilter: "all", pageSize: 100 }));
+    await waitFor(() => expect(sent.query.at(-1)).toEqual({ quickFilter: "all", ...TABLE }));
     expect(screen.queryByLabelText(/Remove Date filter/)).not.toBeInTheDocument();
     // Every request carried both dates or neither.
     for (const body of sent.query) expect("dateFrom" in body).toBe("dateTo" in body);
@@ -428,7 +431,7 @@ describe("downloading leads as CSV", () => {
     await chooseFilter("Ad", /karuvi/);
     await waitFor(() => expect(sent.query.at(-1)).toMatchObject({ adId: "6301-karuvi" }));
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
-    await waitFor(() => expect(sent.query.at(-1)).toEqual({ quickFilter: "all", pageSize: 100 }));
+    await waitFor(() => expect(sent.query.at(-1)).toEqual({ quickFilter: "all", ...TABLE }));
 
     clickDownload();
 
@@ -493,7 +496,7 @@ describe("deleting leads", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete (2)" }));
 
     await waitFor(() => expect(sent.deletes.sort()).toEqual(["lead-1", "lead-2"]));
-    await waitFor(() => expect(screen.getByText("No leads match these filters.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("No leads yet.")).toBeInTheDocument());
   });
 
   it("deletes nothing when the user cancels the confirmation popup", async () => {
@@ -1066,7 +1069,7 @@ describe("new leads arrived bar", () => {
     sent.newCountReply = { status: 200, count: 1 };
     leadWritten();
     expect(await screen.findByText("1 new lead arrived.", {}, BAR_WAIT)).toBeInTheDocument();
-    expect(sent.newCounts).toEqual([{ ...sent.query[0], since: CURSOR }]);
+    expect(sent.newCounts).toEqual([{ quickFilter: "all", pageSize: 50, sortField: "strength", since: CURSOR }]);
 
     sent.newCountReply = { status: 200, count: 2 };
     leadWritten();
@@ -1085,7 +1088,8 @@ describe("new leads arrived bar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show" }));
     expect(screen.queryByText(/new leads? arrived/)).not.toBeInTheDocument();
     await waitFor(() => expect(sent.query).toHaveLength(2));
-    expect(sent.query[1]).toEqual(sent.query[0]);
+    // Newest first, where the new leads are on top.
+    expect(sent.query[1]).toEqual({ ...sent.query[0], sortField: "leadDate" });
     await waitFor(() => expect(sent.filterLoads).toBe(2));
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
   });
@@ -1096,7 +1100,8 @@ describe("new leads arrived bar", () => {
     await waitFor(() => expect(sent.filterLoads).toBe(1));
     act(() => { window.dispatchEvent(new Event(SHOW_NEW_LEADS_EVENT)); });
     await waitFor(() => expect(sent.query).toHaveLength(2));
-    expect(sent.query[1]).toEqual(sent.query[0]);
+    // Newest first, where the new leads are on top.
+    expect(sent.query[1]).toEqual({ ...sent.query[0], sortField: "leadDate" });
     await waitFor(() => expect(sent.filterLoads).toBe(2));
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
   });
@@ -1114,7 +1119,9 @@ describe("new leads arrived bar", () => {
     await screen.findByText("Kumar");
     leadWritten();
     await waitFor(() => expect(sent.newCounts).toHaveLength(2), BAR_WAIT);
-    expect(sent.newCounts[1]).toEqual({ ...sent.query[1], since: CURSOR });
+    const { withDetails, ...asked } = sent.query[1];
+    expect(withDetails).toBe(true);
+    expect(sent.newCounts[1]).toEqual({ ...asked, since: CURSOR });
     expect(sent.newCounts[1]).toMatchObject({ status: "Working" });
   });
 
@@ -1153,5 +1160,141 @@ describe("new leads arrived bar", () => {
     leadWritten();
     expect(await screen.findByText("1 new lead arrived.", {}, BAR_WAIT)).toBeInTheDocument();
     expect(sent.newCounts[0]).toMatchObject({ since: null });
+  });
+});
+
+describe("the leads list", () => {
+  const lead = (id: number, extra: object = {}) => ({ id: `lead-${id}`, leadgenId: String(id), leadName: `Buyer ${id}`, phone: "+919800000001", facebookPage: "Chennai Homes", adName: "karuvi", leadDate: "2026-11-05T09:00:00.000Z", status: "Working", label: "Warm", labelSource: "ai", ...extra });
+  const rows = () => screen.getAllByRole("row").slice(1);
+  const rowOf = (name: string) => screen.getByText(name).closest("tr")!;
+  let pages: unknown[][];
+  let total: number;
+  let asked: Record<string, unknown>[];
+  let failQuery: boolean;
+  let deleted: string[];
+
+  beforeEach(() => {
+    localStorage.clear();
+    pages = [[lead(1)]]; total = 1; asked = []; failQuery = false; deleted = [];
+    vi.stubGlobal("confirm", () => true);
+    vi.stubGlobal("alert", () => undefined);
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("/api/leads/filters")) return jsonResponse(FILTER_OPTIONS);
+      if (url === "/api/leads/query") {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        asked.push(body);
+        if (failQuery) return jsonResponse({ error: { message: "Leads could not be loaded." } }, 500);
+        return jsonResponse({ items: pages[Number(body.page ?? 1) - 1] ?? [], total, timezone: "Asia/Kolkata", cursor: null });
+      }
+      if (url === "/api/leads/bulk-delete") { const { ids } = JSON.parse(String(init?.body)) as { ids: string[] }; deleted.push(...ids); return jsonResponse({ deletedIds: ids }); }
+      return jsonResponse({ count: 0 });
+    }));
+  });
+  afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+
+  it("shows the total, need, budget and stage", async () => {
+    pages = [[lead(1, { details: { need: "2 BHK, Tambaram", budgetFrom: 5_000_000, budgetTo: 7_500_000 } }), lead(2, { status: "Final call", details: { need: null, budgetFrom: null, budgetTo: null } })]];
+    total = 1234;
+    render(<LeadsPageClient />);
+    expect(await screen.findByText("1,234 leads")).toBeInTheDocument();
+    const headings = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+    const cell = (name: string, heading: string) => within(rowOf(name)).getAllByRole("cell")[headings.indexOf(heading) + 1]?.textContent;
+    expect([cell("Buyer 1", "Stage"), cell("Buyer 1", "Need"), cell("Buyer 1", "Budget")]).toEqual(["New", "2 BHK, Tambaram", "₹75 L"]);
+    expect([cell("Buyer 2", "Stage"), cell("Buyer 2", "Need"), cell("Buyer 2", "Budget")]).toEqual(["Deciding", "-", "-"]);
+  });
+
+  it("colours a row by one meaning: sold, needs attention, new", async () => {
+    pages = [[lead(1, { status: "Sale", needsAttention: true }), lead(2, { status: "New Lead", needsAttention: true }), lead(3, { status: "New Lead" }), lead(4), lead(5, { status: "Archived" })]];
+    render(<LeadsPageClient />);
+    await screen.findByText("Buyer 1");
+    expect(rows().map((row) => row.getAttribute("data-tone"))).toEqual(["sold", "attention", "new", null, null]);
+  });
+
+  it("loads the next leads below, each once, and stops at the end", async () => {
+    pages = [Array.from({ length: 50 }, (_, index) => lead(index + 1)), [lead(50), lead(51), lead(52)]];
+    total = 52;
+    render(<LeadsPageClient />);
+    fireEvent.click(await screen.findByRole("button", { name: "Show more (50 of 52)" }));
+    await screen.findByText("Buyer 52");
+    expect(rows()).toHaveLength(52);
+    expect(asked[1]).toEqual({ quickFilter: "all", ...TABLE, page: 2 });
+    expect(screen.queryByRole("button", { name: /Show more/ })).toBeNull();
+  });
+
+  it("goes back to the first gap after a delete, so no lead is skipped", async () => {
+    pages = [Array.from({ length: 50 }, (_, index) => lead(index + 1)), [lead(52)]];
+    total = 52;
+    render(<LeadsPageClient />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Buyer 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete (1)" }));
+    await waitFor(() => expect(screen.queryByText("Buyer 1")).toBeNull());
+    expect(deleted).toEqual(["lead-1"]);
+    pages = [Array.from({ length: 50 }, (_, index) => lead(index + 2)), [lead(52)]];
+    total = 51;
+    fireEvent.click(screen.getByRole("button", { name: "Show more (49 of 51)" }));
+    await screen.findByText("Buyer 51");
+    expect(asked.at(-1)?.page).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Show more (50 of 51)" }));
+    await screen.findByText("Buyer 52");
+    expect(rows()).toHaveLength(51);
+  });
+
+  it("lets at most 100 leads be ticked for one delete", async () => {
+    pages = [Array.from({ length: 101 }, (_, index) => lead(index + 1))];
+    total = 101;
+    render(<LeadsPageClient />);
+    await screen.findByText("Buyer 101");
+    const boxes = screen.getAllByRole("checkbox");
+    // One redraw for all of them: a redraw per click is far too slow in the test browser.
+    act(() => { for (const box of boxes.slice(0, 100)) fireEvent.click(box); });
+    expect(boxes[100]).toBeDisabled();
+    fireEvent.click(boxes[0]);
+    expect(boxes[100]).toBeEnabled();
+  });
+
+  it("remembers the chosen order and loads once with it", async () => {
+    const first = render(<LeadsPageClient />);
+    await screen.findByText("Buyer 1");
+    expect(screen.getByRole("button", { name: "Strongest first" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Newest first" }));
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1].sortField).toBe("leadDate");
+    first.unmount();
+    render(<LeadsPageClient />);
+    await screen.findByText("Buyer 1");
+    expect(asked).toHaveLength(3);
+    expect(asked[2].sortField).toBe("leadDate");
+  });
+
+  it("a Duplicate tag shows every lead with that number, whatever was filtered", async () => {
+    pages = [[lead(1, { samePhone: 2 }), lead(2, { samePhone: 1 }), lead(3, { samePhone: 0, phone: null }), lead(4)]];
+    render(<LeadsPageClient />);
+    await screen.findByText("Buyer 1");
+    await chooseFilter("Status", "Working");
+    await waitFor(() => expect(asked.at(-1)).toMatchObject({ status: "Working" }));
+    await screen.findByText("Buyer 1");
+    expect(screen.getAllByRole("button", { name: /^Duplicate/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate: show the 2 leads with the phone number of Buyer 1" }));
+    await waitFor(() => expect(asked.at(-1)).toEqual({ quickFilter: "all", ...TABLE, search: "+919800000001" }));
+  });
+
+  it("offers Clear filters when nothing matches", async () => {
+    render(<LeadsPageClient />);
+    await screen.findByText("Buyer 1");
+    pages = [[]]; total = 0;
+    await chooseFilter("Label", "Hot");
+    expect(await screen.findByText(/No leads match\./)).toBeInTheDocument();
+    expect(screen.getByText("0 leads")).toBeInTheDocument();
+    pages = [[lead(1)]]; total = 1;
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(await screen.findByText("Buyer 1")).toBeInTheDocument();
+  });
+
+  it("a failed load shows the error, never an empty list", async () => {
+    failQuery = true;
+    render(<LeadsPageClient />);
+    expect(await screen.findByText("Leads could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("No leads yet.")).toBeNull();
   });
 });

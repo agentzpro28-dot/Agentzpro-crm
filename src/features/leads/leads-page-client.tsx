@@ -1,16 +1,19 @@
 "use client";
 
 import { BellRing, Download, ListTodo, PhoneCall, Plus, Trash2, UserRound } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { LEAD_LABELS, LEAD_STATUSES, SOURCES_WITHOUT_PAGE_AD, isFinalLeadStatus, statusHighlight, type LeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LEAD_LABELS, LEAD_STATUSES, MAX_BULK_DELETE_LEADS, SOURCES_WITHOUT_PAGE_AD, isFinalLeadStatus, statusHighlight, type LeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
 import { AddCallInLeadDialog } from "@/features/leads/add-call-in-lead-dialog";
 import { LABEL_TONES } from "@/features/leads/label-tones";
+import { budgetOf, formatRupees, type LeadDetails } from "@/features/leads/lead-details";
 import { LeadDrawer } from "@/features/leads/lead-drawer";
 import { LeadActiveFilters, LeadFilterBar } from "@/features/leads/lead-filters";
 import { RowDropdown } from "@/features/leads/row-dropdown";
 import { readError, useLeadFilters } from "@/features/leads/use-lead-filters";
+import { LEAD_SORT_LABELS, sortRequest, useLeadSort, type LeadSort } from "@/features/leads/use-lead-sort";
 import { useLeadSources } from "@/features/leads/use-lead-sources";
 import { useNewLeadsCount, type NewLeadsSnapshot } from "@/features/leads/use-new-leads-count";
+import { LEAD_STAGES, STAGE_DOTS } from "@/features/today/lead-stages";
 import { LeadAlertsNudge } from "@/components/task-bell";
 import { SHOW_NEW_LEADS_EVENT } from "@/lib/live-events";
 
@@ -19,7 +22,24 @@ import { SHOW_NEW_LEADS_EVENT } from "@/lib/live-events";
 const LOADING_SOURCES: readonly LeadSource[] = ["telecaller"];
 
 type LeadLabelSource = "default" | "ai" | "telecaller";
-type Lead = { id: string; leadgenId: string; leadName: string | null; phone: string | null; email?: string | null; facebookPage: string; adName: string; leadDate: string; status: LeadStatus; secondStatus?: LeadStatus | null; label: LeadLabel; labelSource: LeadLabelSource; assignedUserId?: string | null; assigneeName?: string | null; hasOpenTask?: boolean; openTaskTitle?: string | null; source?: LeadSource };
+type Lead = { id: string; leadgenId: string; leadName: string | null; phone: string | null; email?: string | null; facebookPage: string; adName: string; leadDate: string; status: LeadStatus; secondStatus?: LeadStatus | null; label: LeadLabel; labelSource: LeadLabelSource; assignedUserId?: string | null; assigneeName?: string | null; hasOpenTask?: boolean; openTaskTitle?: string | null; source?: LeadSource; details?: LeadDetails; samePhone?: number; needsAttention?: boolean };
+
+const PAGE_SIZE = 50;
+const COLUMNS = ["Lead ID", "Client Name", "Date", "Status", "Label", "Stage", "Need", "Budget", "Phone", "Page", "Ad Name", "Assigned To"];
+const COLUMN_COUNT = COLUMNS.length + 2;
+
+/** The row's background, one meaning at a time: sold, needs attention, new. Undefined = plain. */
+function rowTone(lead: Lead): "sold" | "attention" | "new" | undefined {
+  if (LEAD_STAGES[lead.status] === "Won") return "sold";
+  if (LEAD_STAGES[lead.status] === "Lost") return undefined;
+  if (lead.needsAttention) return "attention";
+  return lead.status === "New Lead" ? "new" : undefined;
+}
+
+function StageCell({ status }: { status: LeadStatus }) {
+  const stage = LEAD_STAGES[status];
+  return <span className="mvp-lead-stage"><i style={{ background: STAGE_DOTS[stage] }} aria-hidden="true" />{stage}</span>;
+}
 
 /**
  * A lead's second status, shown first inside its Status box: a small white tag in the second status's own colour, then
@@ -41,6 +61,16 @@ function AssigneeCell({ name }: { name: string | null }) {
 
 export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string }> = {}) {
   const [leads, setLeads] = useState<Lead[]>([]);
+  /** Every lead that matches the filters, also those not loaded yet. Null until the first load. */
+  const [total, setTotal] = useState<number | null>(null);
+  const { sort, chooseSort, showNewest } = useLeadSort();
+  const [loadingMore, setLoadingMore] = useState(false);
+  /** A failed load is not an empty list: only the error shows then. */
+  const [loadFailed, setLoadFailed] = useState(false);
+  /** The page "Show more" reads next. Deleting rows moves the others up, so it then goes back to the first gap. */
+  const nextPage = useRef(2);
+  /** The request of the last full load; "Show more" always continues that one, never the live filter state. */
+  const loadedBody = useRef<Record<string, unknown> | null>(null);
   const [timezone, setTimezone] = useState("UTC");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -70,26 +100,50 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
   const newLeadCount = useNewLeadsCount(newLeadsSnapshot);
 
   useEffect(() => {
+    // The saved order is known right after the first render; loading before that would load twice.
+    if (!sort) return;
+    const order = sortRequest(sort);
     let active = true;
     async function loadLeads() {
       setLoading(true);
       setNewLeadsSnapshot(undefined);
       try {
-        const body: Record<string, unknown> = { ...filters.filterBody(), pageSize: 100 };
-        const response = await fetch("/api/leads/query", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        const body: Record<string, unknown> = { ...filters.filterBody(), pageSize: PAGE_SIZE, ...order };
+        const response = await fetch("/api/leads/query", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, withDetails: true }) });
         if (!response.ok) throw new Error(await readError(response, "Leads could not be loaded."));
-        const result = await response.json() as { items: Lead[]; timezone: string; cursor?: string | null };
+        const result = await response.json() as { items: Lead[]; total?: number; timezone: string; cursor?: string | null };
         if (active) {
-          setLeads(result.items); setTimezone(result.timezone); setSelectedLeadIds([]);
+          setLeads(result.items); setTotal(result.total ?? result.items.length); setTimezone(result.timezone); setSelectedLeadIds([]); setLoadFailed(false);
+          nextPage.current = 2; loadedBody.current = body;
           if (typeof result.cursor === "string" || result.cursor === null) setNewLeadsSnapshot({ body, cursor: result.cursor });
         }
-      } catch (cause) { if (active) setError(cause instanceof Error ? cause.message : "Leads could not be loaded."); }
+      } catch (cause) { if (active) { setLoadFailed(true); setError(cause instanceof Error ? cause.message : "Leads could not be loaded."); } }
       finally { if (active) setLoading(false); }
     }
     void loadLeads();
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- filterBody() is a pure function of exactly these values
-  }, [quick, status, label, assignee, source, from, to, pageRecordId, adId, campaignId, search, reloadKey]);
+  }, [quick, status, label, assignee, source, from, to, pageRecordId, adId, campaignId, search, reloadKey, sort]);
+
+  /** Adds the next leads below the ones on screen. Leads that arrived meanwhile push rows down, so a row can come twice: it is shown once. */
+  async function loadMore(): Promise<void> {
+    const body = loadedBody.current;
+    if (!body || loading || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const response = await fetch("/api/leads/query", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, page: nextPage.current, withDetails: true }) });
+      if (!response.ok) throw new Error(await readError(response, "Leads could not be loaded."));
+      const result = await response.json() as { items: Lead[]; total?: number };
+      // The filters or the order changed while this was on its way: it belongs to a table that is gone.
+      if (loadedBody.current !== body) return;
+      nextPage.current += 1;
+      setLeads((current) => { const shown = new Set(current.map((lead) => lead.id)); return [...current, ...result.items.filter((lead) => !shown.has(lead.id))]; });
+      // An empty page is the end of the list, whatever the count said.
+      setTotal((current) => result.items.length === 0 ? null : result.total ?? current);
+      if (result.items.length === 0) setReloadKey((key) => key + 1);
+    } catch (cause) { setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : "Leads could not be loaded."); }
+    finally { setLoadingMore(false); }
+  }
 
   async function download(): Promise<void> {
     try {
@@ -107,6 +161,12 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
   const toggleLeadSelection = (leadId: string) => {
     setSelectedLeadIds((current) => current.includes(leadId) ? current.filter((id) => id !== leadId) : [...current, leadId]);
   };
+
+  /** Every lead with this number. The other filters go, because they could hide one of them. */
+  function showSamePhone(phone: string): void {
+    filters.reset();
+    filters.setSearch(phone);
+  }
 
   /**
    * Deletes every checked lead. Irreversible, so a browser confirm popup names the count and warns
@@ -129,6 +189,8 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
       if (Array.isArray(deletedIds) && deletedIds.length > 0) filters.reloadOptions();
       if (!response.ok) throw new Error(result?.error?.message ?? "Selected leads could not be deleted.");
       setLeads((current) => current.filter((lead) => !selectedLeadIds.includes(lead.id)));
+      setTotal((current) => (current === null ? null : Math.max(0, current - count)));
+      nextPage.current = Math.floor((leads.length - count) / PAGE_SIZE) + 1;
       setSelectedLeadIds([]);
       globalThis.alert(`${count} lead${count === 1 ? "" : "s"} deleted.`);
     } catch (cause) {
@@ -178,20 +240,24 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
     setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, secondStatus } : existing));
   }, []);
   const applyOpenTask = useCallback((leadId: string, hasOpenTask: boolean, title?: string | null) => {
-    setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, hasOpenTask, openTaskTitle: hasOpenTask ? title ?? existing.openTaskTitle ?? null : null } : existing));
+    setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, hasOpenTask, needsAttention: hasOpenTask ? false : existing.needsAttention, openTaskTitle: hasOpenTask ? title ?? existing.openTaskTitle ?? null : null } : existing));
   }, []);
   const applyAssignee = useCallback((leadId: string, assignedUserId: string | null, assigneeName: string | null) => {
     setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, assignedUserId, assigneeName } : existing));
+  }, []);
+  const applyDetails = useCallback((leadId: string, details: LeadDetails) => {
+    setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, details } : existing));
   }, []);
   const closeDrawer = useCallback(() => setDrawerLeadId(null), []);
   const closeAddLead = useCallback(() => setIsAddLeadOpen(false), []);
   // A new call-in lead can bring a filter choice the page has not loaded yet (a Google Ads campaign, or the first
   // unattributed Google Ads lead), so the filter choices reload together with the table. Deleting does the same.
   const { reloadOptions } = filters;
-  const handleLeadAdded = useCallback(() => { setIsAddLeadOpen(false); setReloadKey((key) => key + 1); reloadOptions(); }, [reloadOptions]);
+  // Newest first, so the lead that was just added is on top.
+  const handleLeadAdded = useCallback(() => { setIsAddLeadOpen(false); showNewest(); setReloadKey((key) => key + 1); reloadOptions(); }, [reloadOptions, showNewest]);
   // The bar's Show: reload with the same filters (new leads can bring a new ad or campaign to the filter choices) and
-  // go to the top, where the new leads are.
-  const showNewLeads = useCallback(() => { setReloadKey((key) => key + 1); reloadOptions(); window.scrollTo({ top: 0, behavior: "smooth" }); }, [reloadOptions]);
+  // go to the top, where the new leads are: newest first, also when the table was on strongest first.
+  const showNewLeads = useCallback(() => { showNewest(); setReloadKey((key) => key + 1); reloadOptions(); window.scrollTo({ top: 0, behavior: "smooth" }); }, [reloadOptions, showNewest]);
   // A click on a "New lead" pop-up brought this tab forward: the same as Show (sw.js / use-new-lead-alerts.ts).
   useEffect(() => {
     window.addEventListener(SHOW_NEW_LEADS_EVENT, showNewLeads);
@@ -228,13 +294,21 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
       <div><strong>{newLeadCount > 99 ? "99+" : newLeadCount} new lead{newLeadCount === 1 ? "" : "s"} arrived.</strong></div>
       <div className="notice__action"><button type="button" className="button button--secondary" onClick={showNewLeads}>Show</button></div>
     </div> : null}
-    <section className="mvp-table-wrap"><table className="mvp-table"><thead><tr><th aria-hidden="true" /><th className="mvp-lead-profile-cell">Profile</th>{["Lead ID", "Client Name", "Date", "Status", "Label", "Phone", "Page", "Ad Name", "Assigned To"].map((heading) => <th key={heading}>{heading}</th>)}</tr></thead><tbody>
-      {loading ? <tr><td className="mvp-empty" colSpan={11}>Loading leads...</td></tr> : null}
-      {!loading && leads.length === 0 ? <tr><td className="mvp-empty" colSpan={11}>No leads match these filters.</td></tr> : null}
-      {leads.map((lead) => <tr key={lead.id}><td><input type="checkbox" aria-label={`Select ${lead.leadName ?? "Unnamed Lead"}`} checked={selectedLeadIds.includes(lead.id)} onChange={() => toggleLeadSelection(lead.id)} /></td><td className="mvp-lead-profile-cell">
+    <div className="mvp-leads-bar">
+      <strong role="status">{total === null ? "" : `${total.toLocaleString("en-IN")} lead${total === 1 ? "" : "s"}`}</strong>
+      <div role="group" aria-label="Sort leads">
+        {(Object.keys(LEAD_SORT_LABELS) as LeadSort[]).map((value) => <button key={value} type="button" aria-pressed={sort === value} onClick={() => chooseSort(value)}>{LEAD_SORT_LABELS[value]}</button>)}
+      </div>
+    </div>
+    <section className="mvp-table-wrap"><table className="mvp-table" aria-busy={loading || undefined}><thead><tr><th aria-hidden="true" /><th className="mvp-lead-profile-cell">Profile</th>{COLUMNS.map((heading) => <th key={heading}>{heading}</th>)}</tr></thead><tbody>
+      {loading && leads.length === 0 ? [0, 1, 2, 3, 4, 5].map((row) => <tr key={row} className="mvp-lead-placeholder"><td colSpan={COLUMN_COUNT}>{row === 0 ? <span className="sr-only">Loading leads...</span> : null}<span aria-hidden="true" /></td></tr>) : null}
+      {!loading && leads.length === 0 && !loadFailed ? <tr><td className="mvp-empty" colSpan={COLUMN_COUNT}>{filters.hasActiveFilters
+        ? <>No leads match. <button type="button" className="mvp-text-button" onClick={filters.reset}>Clear filters</button></> : "No leads yet."}</td></tr> : null}
+      {leads.map((lead) => <tr key={lead.id} data-tone={rowTone(lead)}><td><input type="checkbox" aria-label={`Select ${lead.leadName ?? "Unnamed Lead"}`} checked={selectedLeadIds.includes(lead.id)} disabled={selectedLeadIds.length >= MAX_BULK_DELETE_LEADS && !selectedLeadIds.includes(lead.id)} onChange={() => toggleLeadSelection(lead.id)} /></td><td className="mvp-lead-profile-cell">
         <button type="button" className="mvp-lead-profile-button" onClick={() => { setDrawerPendingStatus(null); setDrawerLeadId(lead.id); }} aria-label={`Open profile of ${lead.leadName ?? "Unnamed Lead"}`}><UserRound size={20} aria-hidden="true" /><span className="mvp-lead-profile-tip" aria-hidden="true">Click to view the details</span></button>
       </td><td>{lead.leadgenId || "-"}</td><td><span className="mvp-lead-name-cell">
         <span className="mvp-lead-name">{lead.leadName ?? "Unnamed Lead"}{lead.source === "telecaller" ? <span className="mvp-call-in-marker" role="img" aria-label="Added by telecaller" title="Added by telecaller"><PhoneCall size={13} aria-hidden="true" /></span> : null}</span>
+        {(lead.samePhone ?? 0) > 1 && lead.phone ? <button type="button" className="mvp-duplicate-tag" title={`${lead.samePhone} leads have this phone number. Show them.`} aria-label={`Duplicate: show the ${lead.samePhone} leads with the phone number of ${lead.leadName ?? "Unnamed Lead"}`} onClick={() => showSamePhone(lead.phone!)}>Duplicate</button> : null}
         {lead.hasOpenTask === false && !isFinalLeadStatus(lead.status) ? <span className="mvp-no-task-marker" title="No follow-up scheduled">No task</span> : null}
         {lead.hasOpenTask && lead.openTaskTitle ? <span className="mvp-lead-task-title" title={`Task: ${lead.openTaskTitle}`}><ListTodo size={12} aria-hidden="true" /><span>{lead.openTaskTitle}</span></span> : null}
       </span></td><td>{new globalThis.Date(lead.leadDate).toLocaleDateString("en-IN", { timeZone: timezone })}</td><td>
@@ -247,11 +321,14 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
           onChange={(next) => void updateLabel(lead.id, lead.label, next)} />
         {lead.labelSource === "ai" ? <span className="mvp-label-source mvp-label-source--ai" title="Set by AI">AI</span> : null}
         {lead.labelSource === "telecaller" ? <span className="mvp-label-source mvp-label-source--telecaller" title="Set by a telecaller">Telecaller</span> : null}
-      </td><td>{lead.phone ?? "-"}</td><td>{lead.facebookPage}</td><td>{lead.adName}</td><td>
+      </td><td><StageCell status={lead.status} /></td><td className="mvp-lead-need" title={lead.details?.need ?? undefined}>{lead.details?.need ?? "-"}</td><td>{lead.details && budgetOf(lead.details) !== null ? formatRupees(budgetOf(lead.details)!) : "-"}</td><td>{lead.phone ?? "-"}</td><td>{lead.facebookPage}</td><td>{lead.adName}</td><td>
         <AssigneeCell name={lead.assigneeName ?? null} />
       </td></tr>)}
     </tbody></table></section>
-    {drawerLead ? <LeadDrawer key={drawerLead.id} lead={drawerLead} initialPendingStatus={drawerPendingStatus ?? undefined} scrollToTimeline={focusedLead?.id === drawerLead.id} timezone={timezone} onClose={closeDrawer} assignees={filters.options.assignees} isOwner={filters.options.isOwner} onAssigneeChange={applyAssignee} onStatusChange={applyStatus} onSecondStatusChange={applySecondStatus} onOpenTaskChange={applyOpenTask} /> : null}
+    {total !== null && leads.length > 0 && leads.length < total ? <button type="button" className="button button--secondary mvp-leads-more" disabled={loading || loadingMore} onClick={() => void loadMore()}>
+      {loadingMore ? "Loading..." : `Show more (${leads.length} of ${total.toLocaleString("en-IN")})`}
+    </button> : null}
+    {drawerLead ? <LeadDrawer key={drawerLead.id} lead={drawerLead} initialPendingStatus={drawerPendingStatus ?? undefined} scrollToTimeline={focusedLead?.id === drawerLead.id} timezone={timezone} onClose={closeDrawer} assignees={filters.options.assignees} isOwner={filters.options.isOwner} onAssigneeChange={applyAssignee} onStatusChange={applyStatus} onSecondStatusChange={applySecondStatus} onOpenTaskChange={applyOpenTask} onDetailsChange={applyDetails} /> : null}
     <button className="mvp-fab-add" type="button" aria-label="Add call-in lead" onClick={() => setIsAddLeadOpen(true)}>
       <Plus size={26} aria-hidden="true" />
       <span className="mvp-fab-add__tip" aria-hidden="true">Add Lead</span>

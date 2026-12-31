@@ -8,7 +8,7 @@ import { readError } from "@/features/leads/use-lead-filters";
 const SAVE_ERROR = "The need and budget could not be saved.";
 
 /** What the buyer wants and can spend. Saved on its own button: it needs no task or note and has no timeline entry. */
-export function LeadNeedCard({ leadId, details }: { leadId: string; details: LeadDetails }) {
+export function LeadNeedCard({ leadId, details, onSaved }: { leadId: string; details: LeadDetails; onSaved?: (details: LeadDetails) => void }) {
   const id = useId();
   const [saved, setSaved] = useState(details);
   const [need, setNeed] = useState(details.need ?? "");
@@ -37,6 +37,7 @@ export function LeadNeedCard({ leadId, details }: { leadId: string; details: Lea
       setSaved(next);
       setNeed(next.need ?? ""); setFrom(toLakhs(next.budgetFrom)); setTo(toLakhs(next.budgetTo));
       setDone(true);
+      onSaved?.(next);
     } catch (cause) {
       setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : SAVE_ERROR);
     } finally {

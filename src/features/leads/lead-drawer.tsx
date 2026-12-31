@@ -120,7 +120,7 @@ function message(cause: unknown, fallback: string): string {
  * timeline. Every write goes through the tenant-scoped API routes; the timeline rows themselves are written
  * by the database, so after each change the drawer only asks the timeline to refresh.
  */
-export function LeadDrawer({ lead, timezone, assignees = [], isOwner = false, onClose, onStatusChange, onSecondStatusChange, onOpenTaskChange, onAssigneeChange, initialPendingStatus, scrollToTimeline }: {
+export function LeadDrawer({ lead, timezone, assignees = [], isOwner = false, onClose, onStatusChange, onSecondStatusChange, onOpenTaskChange, onAssigneeChange, onDetailsChange, initialPendingStatus, scrollToTimeline }: {
   lead: DrawerLead;
   timezone: string;
   /** Active members the lead can be assigned to. The "Assigned to" card shows only when onAssigneeChange is given. */
@@ -140,6 +140,8 @@ export function LeadDrawer({ lead, timezone, assignees = [], isOwner = false, on
   onSecondStatusChange?: (leadId: string, secondStatus: LeadStatus | null) => void;
   onOpenTaskChange: (leadId: string, hasOpenTask: boolean, title?: string | null) => void;
   onAssigneeChange?: (leadId: string, assignedUserId: string | null, assigneeName: string | null) => void;
+  /** The need or budget was saved. */
+  onDetailsChange?: (leadId: string, details: LeadDetails) => void;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -276,7 +278,7 @@ export function LeadDrawer({ lead, timezone, assignees = [], isOwner = false, on
           </dl>
         </section>
         <LeadFormAnswers leadId={lead.id} onDetails={setDetails} />
-        {details ? <LeadNeedCard leadId={lead.id} details={details} /> : null}
+        {details ? <LeadNeedCard leadId={lead.id} details={details} onSaved={(saved) => onDetailsChange?.(lead.id, saved)} /> : null}
         {/* Who owns the lead comes after what the lead asked for: the telecaller reads the answers before every call. */}
         {onAssigneeChange
           ? (isOwner
