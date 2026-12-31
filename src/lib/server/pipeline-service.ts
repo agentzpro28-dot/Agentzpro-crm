@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { LeadDetails } from "@/features/leads/lead-details";
-import type { LeadLabel, LeadStatus } from "@/features/leads/lead-options";
+import type { ShownLeadLabel, LeadStatus } from "@/features/leads/lead-options";
 import type { LeadStage } from "@/features/today/lead-stages";
 import { AppError } from "@/lib/server/app-error";
 import type { CrmAccessGranted } from "@/lib/server/auth/access";
@@ -10,7 +10,7 @@ import { getSupabaseAdminClient } from "@/lib/server/supabase-admin";
 
 export interface PipelineCard extends LeadDetails {
   leadId: string; leadName: string | null; phone: string | null; email: string | null;
-  status: LeadStatus; label: LeadLabel; adName: string | null; facebookPage: string | null;
+  status: LeadStatus; label: ShownLeadLabel; adName: string | null; facebookPage: string | null;
   assignedUserId: string | null; ownerName: string | null;
 }
 /** Count and budget (whole rupees) cover the whole column; the cards are its first ones. */

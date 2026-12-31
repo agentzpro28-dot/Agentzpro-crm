@@ -2,7 +2,7 @@
 
 import { BellRing, Download, ListTodo, PhoneCall, Plus, Trash2, UserRound } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { LEAD_LABELS, LEAD_STATUSES, MAX_BULK_DELETE_LEADS, SOURCES_WITHOUT_PAGE_AD, isFinalLeadStatus, statusHighlight, type LeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
+import { LEAD_LABELS, LEAD_STATUSES, MAX_BULK_DELETE_LEADS, SOURCES_WITHOUT_PAGE_AD, isFinalLeadStatus, statusHighlight, type LeadLabel, type LeadSource, type LeadStatus, type ShownLeadLabel } from "@/features/leads/lead-options";
 import { AddCallInLeadDialog } from "@/features/leads/add-call-in-lead-dialog";
 import { LABEL_TONES } from "@/features/leads/label-tones";
 import { budgetOf, formatRupees, type LeadDetails } from "@/features/leads/lead-details";
@@ -22,7 +22,7 @@ import { SHOW_NEW_LEADS_EVENT } from "@/lib/live-events";
 const LOADING_SOURCES: readonly LeadSource[] = ["telecaller"];
 
 type LeadLabelSource = "default" | "ai" | "telecaller";
-type Lead = { id: string; leadgenId: string; leadName: string | null; phone: string | null; email?: string | null; facebookPage: string; adName: string; leadDate: string; status: LeadStatus; secondStatus?: LeadStatus | null; label: LeadLabel; labelSource: LeadLabelSource; assignedUserId?: string | null; assigneeName?: string | null; hasOpenTask?: boolean; openTaskTitle?: string | null; source?: LeadSource; details?: LeadDetails; samePhone?: number; needsAttention?: boolean };
+type Lead = { id: string; leadgenId: string; leadName: string | null; phone: string | null; email?: string | null; facebookPage: string; adName: string; leadDate: string; status: LeadStatus; secondStatus?: LeadStatus | null; label: ShownLeadLabel; labelSource: LeadLabelSource; assignedUserId?: string | null; assigneeName?: string | null; hasOpenTask?: boolean; openTaskTitle?: string | null; source?: LeadSource; details?: LeadDetails; samePhone?: number; needsAttention?: boolean };
 
 const PAGE_SIZE = 50;
 const COLUMNS = ["Lead ID", "Client Name", "Date", "Status", "Label", "Stage", "Need", "Budget", "Phone", "Page", "Ad Name", "Assigned To"];
@@ -68,7 +68,7 @@ const LeadTableRow = memo(function LeadTableRow({ lead, timezone, selected, sele
   openDropdown: "status" | "label" | null; onOpenDropdown: (key: string | null) => void;
   onToggle: (leadId: string) => void; onOpenProfile: (leadId: string) => void;
   onStatus: (leadId: string, current: LeadStatus, next: LeadStatus) => void;
-  onLabel: (leadId: string, current: LeadLabel, next: LeadLabel) => Promise<void>;
+  onLabel: (leadId: string, current: ShownLeadLabel, next: LeadLabel) => Promise<void>;
   onSamePhone: (phone: string) => void;
 }) {
   return <tr data-tone={rowTone(lead)}><td><input type="checkbox" aria-label={`Select ${lead.leadName ?? "Unnamed Lead"}`} checked={selected} disabled={!selectable} onChange={() => onToggle(lead.id)} /></td><td className="mvp-lead-profile-cell">
@@ -85,9 +85,9 @@ const LeadTableRow = memo(function LeadTableRow({ lead, timezone, selected, sele
   </td><td className="mvp-label-cell">
     <RowDropdown ariaLabel={`Change label for ${lead.leadName ?? "Unnamed Lead"}`} value={lead.label} options={LEAD_LABELS} width={140} tone={LABEL_TONES[lead.label]}
       open={openDropdown === "label"} onOpenChange={(next) => onOpenDropdown(next ? `${lead.id}:label` : null)}
-      onChange={(next) => void onLabel(lead.id, lead.label, next)} />
+      onChange={(next) => void onLabel(lead.id, lead.label, next as LeadLabel)} />
     {lead.labelSource === "ai" ? <span className="mvp-label-source mvp-label-source--ai" title="Set by AI">AI</span> : null}
-    {lead.labelSource === "telecaller" ? <span className="mvp-label-source mvp-label-source--telecaller" title="Set by a telecaller">Telecaller</span> : null}
+    {lead.labelSource === "telecaller" && lead.label !== "Unlabelled" ? <span className="mvp-label-source mvp-label-source--telecaller" title="Set by a telecaller">Telecaller</span> : null}
   </td><td><StageCell status={lead.status} /></td><td className="mvp-lead-need" title={lead.details?.need ?? undefined}>{lead.details?.need ?? "-"}</td><td>{lead.details && budgetOf(lead.details) !== null ? formatRupees(budgetOf(lead.details)!) : "-"}</td><td>{lead.phone ?? "-"}</td><td>{lead.facebookPage}</td><td>{lead.adName}</td><td>
     <AssigneeCell name={lead.assigneeName ?? null} />
   </td></tr>;
@@ -245,14 +245,14 @@ export function LeadsPageClient({ focusLeadId }: Readonly<{ focusLeadId?: string
    * The <select> stays bound to lead.label, so declining the popup needs no separate revert: React
    * simply re-renders it back to the unchanged state.
    */
-  const updateLabel = useCallback(async (leadId: string, currentLabel: LeadLabel, nextLabel: LeadLabel): Promise<void> => {
+  const updateLabel = useCallback(async (leadId: string, currentLabel: ShownLeadLabel, nextLabel: LeadLabel): Promise<void> => {
     if (nextLabel === currentLabel) return;
     const warned = globalThis.confirm(`Change label from ${currentLabel} to ${nextLabel}? This will be saved as the final label.`);
     if (!warned) return;
     try {
       const response = await fetch(`/api/leads/${leadId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ label: nextLabel }) });
       if (!response.ok) throw new Error(await readError(response, "The label could not be updated."));
-      const updated = await response.json() as { label: LeadLabel; labelSource: LeadLabelSource };
+      const updated = await response.json() as { label: ShownLeadLabel; labelSource: LeadLabelSource };
       setLeads((current) => current.map((existing) => existing.id === leadId ? { ...existing, label: updated.label, labelSource: updated.labelSource } : existing));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The label could not be updated.");

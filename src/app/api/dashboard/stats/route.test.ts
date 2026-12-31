@@ -67,6 +67,13 @@ describe("POST /api/dashboard/stats", () => {
     expect(mocks.stats).toHaveBeenCalledWith({ tenantId: "tenant-a", userId: "user-a" }, { platform, status: "Sale", label: "Hot", quickFilter: "month" });
   });
 
+  it("filters by Unlabelled, the label of a lead AI has not scored yet", async () => {
+    mocks.context.mockResolvedValue({ tenantId: "tenant-a", userId: "user-a" });
+    mocks.stats.mockResolvedValue({ tenantId: "tenant-a", platform: "facebook", total: 0 });
+    expect((await POST(post({ platform: "facebook", label: "Unlabelled" }))).status).toBe(200);
+    expect(mocks.stats).toHaveBeenCalledWith(expect.anything(), { platform: "facebook", label: "Unlabelled" });
+  });
+
   it("returns 401 JSON, not a redirect, when the session is missing or idle-expired", async () => {
     mocks.context.mockRejectedValue(new AppError("Authentication is required.", { status: 401, code: "UNAUTHENTICATED" }));
     const response = await POST(post({}));

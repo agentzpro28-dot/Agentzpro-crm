@@ -92,8 +92,8 @@ describe("PATCH /api/leads/[id] (second status)", () => {
     expect(mocks.updateLeadSecondStatus).not.toHaveBeenCalled();
   });
 
-  it("rejects an unknown status, and more than one field in one request", async () => {
-    for (const body of [{ secondStatus: "Maybe" }, { status: "Working", secondStatus: "Sale" }, { label: "Hot", secondStatus: null }, {}]) {
+  it("rejects an unknown status, the label Unlabelled (nobody can choose it), and more than one field in one request", async () => {
+    for (const body of [{ label: "Unlabelled" }, { secondStatus: "Maybe" }, { status: "Working", secondStatus: "Sale" }, { label: "Hot", secondStatus: null }, {}]) {
       const response = await patch(body);
       expect(response.status).toBe(400);
     }

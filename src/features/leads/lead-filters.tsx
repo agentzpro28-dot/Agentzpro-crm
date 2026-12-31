@@ -2,7 +2,7 @@
 
 import { BookOpen, CalendarDays, ChevronDown, Filter, LayoutGrid, Megaphone, PhoneIncoming, Search, Tag, Target, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LEAD_LABELS, LEAD_SOURCE_LABELS, LEAD_SOURCES, LEAD_STATUSES, type LeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
+import { LEAD_SOURCE_LABELS, LEAD_SOURCES, LEAD_STATUSES, SHOWN_LEAD_LABELS, type ShownLeadLabel, type LeadSource, type LeadStatus } from "@/features/leads/lead-options";
 import { isValidDateRange, type LeadFilters } from "@/features/leads/use-lead-filters";
 
 type DropdownOption = { value: string; label: string };
@@ -132,9 +132,9 @@ export function LeadFilterBar({ filters, actions, showSearch = true, showQuickTo
         openField={openDropdown} onOpenChange={setOpenDropdown}
         onChange={(next) => filters.setStatus(next as LeadStatus | "")} />
       <FieldDropdown id="label" icon={<Tag size={16} />} label="Label" placeholder="All labels" value={label}
-        options={LEAD_LABELS.map((item) => ({ value: item, label: item }))}
+        options={SHOWN_LEAD_LABELS.map((item) => ({ value: item, label: item }))}
         openField={openDropdown} onOpenChange={setOpenDropdown}
-        onChange={(next) => filters.setLabel(next as LeadLabel | "")} />
+        onChange={(next) => filters.setLabel(next as ShownLeadLabel | "")} />
       {showAssignee ? <FieldDropdown id="assignee" icon={<UserRound size={16} />} label="Assignee" placeholder="All assignees" value={assignee}
         options={assigneeFilterOptions(options.assignees)}
         openField={openDropdown} onOpenChange={setOpenDropdown}

@@ -194,7 +194,7 @@ function DashboardView({ platforms, initialPlatform, initialHealth }: { platform
                   <DonutChart data={groupDonutData(stats.byGroup)} ariaLabel={platform.group.ariaLabel} />
                 </section> : null}
                 <section className="dash-panel">
-                  <header className="dash-panel__head"><div><h2>Leads by label</h2><p>Hot, Warm, Cold and Not Interested</p></div></header>
+                  <header className="dash-panel__head"><div><h2>Leads by label</h2><p>Hot, Warm, Cold, Not Interested and Unlabelled</p></div></header>
                   <DonutChart data={labelDonutData(stats.byLabel)} ariaLabel="Leads by label" />
                 </section>
                 <section className="dash-panel">

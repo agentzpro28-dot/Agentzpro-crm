@@ -2600,6 +2600,10 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
 .mvp-row-dropdown[data-tone="cold"] { --tone: #2563eb; }
 .mvp-row-dropdown[data-tone="not-interested"] { --tone: #6b7280; }
 .mvp-row-dropdown[data-tone="warm"], .mvp-row-dropdown[data-tone="warm"] .mvp-field-chevron { color: #17181c; }
+/* Unlabelled (AI has not scored it yet): white with a grey border, in both themes. */
+.mvp-row-dropdown[data-tone="unlabelled"] { border-color: #6b7280; background: #fff; color: #17181c; }
+.mvp-row-dropdown[data-tone="unlabelled"]:hover, .mvp-row-dropdown[data-tone="unlabelled"][aria-expanded="true"] { border-color: #6b7280; background: #f0f1f3; }
+.mvp-row-dropdown[data-tone="unlabelled"] .mvp-field-chevron { color: #17181c; }
 
 /* Add Task title picker: the options open inline under the field (never upward, never clipped), spaced like the other dropdowns but airier. */
 .mvp-option-picker { display: grid; gap: 8px; }
@@ -2619,6 +2623,7 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
 .mvp-pill--red { color: #b42318; background: #fee4e2; }.mvp-pill--yellow { color: #9a6700; background: #fff4ce; }.mvp-pill--blue { color: #175cd3; background: #dbeafe; }.mvp-pill--green { color: #067647; background: #dcfae6; }.mvp-pill--gray { color: #475467; background: #eaecf0; }
 /* The lead drawer's label tag: the same colours as the table's Label box. */
 .mvp-pill--hot { color: #fff; background: #d92d20; }.mvp-pill--warm { color: #17181c; background: #f97316; }.mvp-pill--cold { color: #fff; background: #2563eb; }.mvp-pill--not-interested { color: #fff; background: #6b7280; }
+.mvp-pill--unlabelled { color: #17181c; background: #fff; box-shadow: inset 0 0 0 1px #6b7280; }
 .mvp-status-trigger { min-height: 32px; padding: 4px 0; border: 0; background: transparent; color: var(--text); font-weight: 700; white-space: nowrap; }
 .mvp-edit-button { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 6px 10px; border: 1px solid currentColor; border-radius: 5px; box-shadow: 0 1px 2px rgba(15, 23, 42, .08); font-size: .76rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mvp-table td:nth-child(4) .mvp-edit-button { width: 200px; }
@@ -3493,6 +3498,7 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
   --chart-warm: #f59e0b;
   --chart-cold: #2f80ed;
   --chart-muted: #8b95a7;
+  --chart-unlabelled: #c9ced8;
   /* Older dashboard colours; status bars now use the /leads colours (STATUS_HIGHLIGHTS). Only --status-12 is still used (Top ads, 8th bar). */
   --status-1: #2563eb;
   --status-2: #dc2626;
@@ -3537,6 +3543,7 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
   --chart-warm: #ffc247;
   --chart-cold: #63a4ff;
   --chart-muted: #7f8ba0;
+  --chart-unlabelled: #dfe3ea;
 }
 
 .dash { max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
@@ -3684,6 +3691,7 @@ button.mvp-field-box__control:disabled { pointer-events: none; opacity: .5; bord
     --chart-warm: #f97316;
     --chart-cold: #2563eb;
     --chart-muted: #6b7280;
+    --chart-unlabelled: #c3c7cf;
     --status-1: #2563eb;
     --status-2: #dc2626;
     --status-3: #d97706;
@@ -4250,6 +4258,7 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
   --chart-warm: #f97316;
   --chart-cold: #2563eb;
   --chart-muted: #6b7280;
+  --chart-unlabelled: #c3c7cf;
   /* Filled buttons: gold is the main action, the solid one is the second strong action. */
   --control-radius: 11px;
   --action: #f4b52a;
@@ -4289,6 +4298,7 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
     --chart-warm: #f97316;
     --chart-cold: #4b83f0;
     --chart-muted: #8b909c;
+    --chart-unlabelled: #dcdee3;
     --solid: #ffffff;
     --solid-hover: #e4e6eb;
     --on-solid: #17181c;
