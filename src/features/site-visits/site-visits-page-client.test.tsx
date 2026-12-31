@@ -137,8 +137,8 @@ describe("how the visit went", () => {
     expect(saves.map((save) => save.body)).toEqual([{ action: "result", taskId: TASK, result, next: { title, dueDate: "2027-01-02", dueTime: "09:00" } }]);
   });
 
-  it("a visit marked done in Tasks takes only its feedback", async () => {
-    shown = page({ waiting: [row(1, "Asha", { visit: visit({ open: false }) })] });
+  it("a visit marked done in Tasks takes only its feedback, also before its planned day", async () => {
+    shown = page({ waiting: [row(1, "Asha", { visit: visit({ open: false, dueAt: "2027-01-05T04:00:00Z" }) })] });
     await start();
     expect(screen.getByText("Marked done in Tasks. Only the feedback is missing.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Reschedule/ })).toBeNull();
@@ -178,6 +178,22 @@ describe("dates and pickup", () => {
   it("saves a simple pickup when it is picked", async () => {
     await start();
     fireEvent.change(screen.getByLabelText("Pickup"), { target: { value: "buyer_drives" } });
+    await settle();
+    expect(saves.map((save) => save.body)).toEqual([{ action: "pickup", taskId: TASK, pickup: { pickupType: "buyer_drives", driverName: null, driverPhone: null, pickupTime: null, pickupPlace: null } }]);
+  });
+
+  it("asks before saved driver details are removed", async () => {
+    shown = page({ waiting: [row(1, "Asha", { visit: visit({ pickupType: "pickup_booked", driverName: "Ravi" }) })] });
+    await start();
+    const pickup = screen.getByLabelText("Pickup");
+    fireEvent.change(pickup, { target: { value: "not_needed" } });
+    await settle();
+    expect(saves).toEqual([]);
+    fireEvent.click(button("Keep"));
+    expect(pickup).toHaveValue("pickup_booked");
+    expect(screen.getByText("Ravi")).toBeInTheDocument();
+    fireEvent.change(pickup, { target: { value: "buyer_drives" } });
+    fireEvent.click(button("Remove"));
     await settle();
     expect(saves.map((save) => save.body)).toEqual([{ action: "pickup", taskId: TASK, pickup: { pickupType: "buyer_drives", driverName: null, driverPhone: null, pickupTime: null, pickupPlace: null } }]);
   });

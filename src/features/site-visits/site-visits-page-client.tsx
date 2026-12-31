@@ -91,7 +91,8 @@ export function SiteVisitsPageClient() {
     const visit = row.visit;
     if (!visit) return null;
     const locked = busy.has(row.leadId);
-    const ready = canGiveFeedback(visit.dueAt, timezone);
+    // Marked done elsewhere = it happened, also when that was before its planned day.
+    const ready = !visit.open || canGiveFeedback(visit.dueAt, timezone);
     return <li key={visit.taskId}>
       {person(row, visitWhen(visit.dueAt, timezone))}
       {visit.open ? <PickupBox pickup={visit} disabled={locked} onSave={({ pickupType, driverName, driverPhone, pickupTime, pickupPlace }) =>

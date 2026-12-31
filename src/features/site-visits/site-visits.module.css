@@ -30,6 +30,7 @@
 .pickupRow .select { width: 220px; }
 .pickupForm { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
 .pickupButtons { display: flex; grid-column: 1 / -1; gap: 8px; }
+.confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; font-weight: 700; }
 .field { display: grid; gap: 5px; min-width: 0; font-size: .88rem; font-weight: 700; }
 .field input, .select { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid var(--field-outline); border-radius: 11px; background: var(--surface); color: var(--text); font: inherit; font-size: .95rem; font-weight: 500; }
 .link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--text); font: inherit; font-size: .92rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
