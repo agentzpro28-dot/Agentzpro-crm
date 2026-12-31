@@ -1,0 +1,61 @@
+/* The Site visits page. Colours come from the CRM look tokens in globals.css; the few of its own are set for both modes here. */
+.page { --visit-new: #fff7e0; --visit-new-line: #eddca6; --visit-alert-line: #f1cfc7; --visit-good-line: #c5e3cf; }
+:global(:root[data-theme="dark"]) .page { --visit-new: #2e2714; --visit-new-line: #6b5722; --visit-alert-line: #6b352b; --visit-good-line: #2c5a3c; }
+
+.sections { display: grid; gap: 24px; }
+.section { min-width: 0; }
+.heading { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 1.3rem; font-weight: 800; }
+.heading::before { width: 5px; height: 20px; border-radius: 3px; background: #f4b52a; content: ""; }
+.heading span { color: var(--text-muted); font-size: 1rem; font-weight: 700; }
+.list { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.list > li { min-width: 0; padding: 20px; border: 1px solid var(--info-border); border-radius: 16px; background: var(--info-bg); }
+.section[data-list="waiting"] .list > li { border-color: var(--visit-alert-line); background: var(--danger-bg); }
+.section[data-list="undated"] .list > li { border-color: var(--visit-new-line); background: var(--visit-new); }
+.section[data-list="feedback"] .list > li { border-color: var(--visit-good-line); background: var(--success-bg); }
+
+.top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.name { min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 1.15rem; font-weight: 700; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.name:hover { text-decoration: underline; }
+.when { flex: none; font-size: 1.05rem; font-weight: 700; }
+.need { margin: 4px 0 8px; color: var(--text-muted); overflow-wrap: anywhere; }
+.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tags :global(.mvp-pill) { padding: 3px 10px; border-radius: 8px; font-size: .84rem; }
+.tag { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: .84rem; font-weight: 600; }
+.tag i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.stage { color: var(--text-muted); font-size: .84rem; font-weight: 600; }
+.hint { margin: 10px 0 0; color: var(--text-muted); font-size: .9rem; }
+
+.pickup { margin-top: 16px; }
+.pickupRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 5px; overflow-wrap: anywhere; }
+.pickupRow .select { width: 220px; }
+.pickupForm { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.pickupButtons { display: flex; grid-column: 1 / -1; gap: 8px; }
+.confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; font-weight: 700; }
+.field { display: grid; gap: 5px; min-width: 0; font-size: .88rem; font-weight: 700; }
+.field input, .select { width: 100%; min-height: 46px; padding: 0 12px; border: 1px solid var(--field-outline); border-radius: 11px; background: var(--surface); color: var(--text); font: inherit; font-size: .95rem; font-weight: 500; }
+.link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--text); font: inherit; font-size: .92rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.actions :is(a, button), .pickupButtons button, .more { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 18px; border: 1px solid var(--field-outline); border-radius: 11px; background: var(--surface); color: var(--text); font: inherit; font-size: .95rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+.actions button:hover:not(:disabled), .pickupButtons button:hover:not(:disabled), .more:hover { background: var(--surface-muted); }
+.page button:disabled, .page select:disabled, .page input:disabled { opacity: .55; cursor: not-allowed; }
+.actions a.call { border-color: #f4b52a; background: #f4b52a; color: #17181c; }
+.actions a.call:hover { border-color: #e5a617; background: #e5a617; }
+.feedback { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-strong); }
+.feedback h3 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+.feedback .actions { margin-top: 10px; }
+.answer { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.answer > div { min-width: 0; }
+.answer > p { flex: none; margin: 0; max-width: 45%; text-align: right; }
+.empty { margin: 0; color: var(--text-muted); }
+.more { width: 100%; margin-top: 14px; }
+
+.status { position: fixed; right: 24px; bottom: 24px; z-index: 60; }
+.toast { display: flex; align-items: center; gap: 12px; max-width: 440px; padding: 14px 16px; border-radius: 14px; background: var(--solid); color: var(--on-solid); font-weight: 600; box-shadow: 0 12px 32px rgba(23, 24, 28, .25); }
+.toast svg { flex: none; }
+.toast button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+
+.placeholder { height: 260px; border-radius: 16px; background: var(--border); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .placeholder { animation: none; } }
+@media (max-width: 1100px) { .pickupForm { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
