@@ -3,16 +3,20 @@
 import { BookOpen, Check, ChevronDown, Lock, Mail, Megaphone, Phone, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  DUE_DATE_PRESET_OPTIONS, LEAD_STATUSES, NOTE_MAX_LENGTH, TASK_DESCRIPTION_MAX_LENGTH, TASK_REPEAT_OPTIONS, TASK_TITLE_MAX_LENGTH, TASK_TITLE_OTHER, TASK_TITLE_PRESETS,
+  DUE_DATE_PRESET_OPTIONS, LEAD_STATUSES, TASK_DESCRIPTION_MAX_LENGTH, TASK_REPEAT_OPTIONS, TASK_TITLE_MAX_LENGTH, TASK_TITLE_OTHER, TASK_TITLE_PRESETS,
   isFinalLeadStatus, isTaskCreationLocked, statusHighlight, type DueDatePreset, type LeadStatus, type TaskRepeatRule,
 } from "@/features/leads/lead-options";
 import { LABEL_TONES } from "@/features/leads/label-tones";
 import { LeadRequestError, describeRepeat, fetchOpenTask, formatActivityTime, formatTaskDue, offerToCancelOpenTask, todayIn, updateTask } from "@/features/leads/lead-task-client";
-import { TIME_PATTERN, defaultDueChoice, nowInZone, presetDueDate, zonedDateTime } from "@/features/leads/task-schedule";
+import { DUE_IN_PAST_MESSAGE, defaultDueChoice, isDueChoice, isNotFuture, nowInZone, presetDueDate, zonedDateTime } from "@/features/leads/task-schedule";
 import { LeadTimeline, type LeadTimelineHandle } from "@/features/leads/lead-timeline";
 import type { LeadDetails } from "@/features/leads/lead-details";
 import { LeadFormAnswers } from "@/features/leads/lead-form-answers";
 import { LeadNeedCard } from "@/features/leads/lead-need-card";
+import { LeadAiScoreCard } from "@/features/leads/lead-ai-score-card";
+import type { LeadAiScore } from "@/features/leads/ai-score";
+import { LeadNoteForm } from "@/features/leads/lead-note-form";
+import { TimeField } from "@/features/leads/time-field";
 import { RowDropdown } from "@/features/leads/row-dropdown";
 import { OptionPicker, type PickerOption } from "@/features/leads/option-picker";
 import { readError, type AssigneeOption } from "@/features/leads/use-lead-filters";
@@ -151,6 +155,7 @@ export function LeadDrawer({ lead, timezone, assignees = [], isOwner = false, on
   const [secondOpen, setSecondOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState<LeadDetails | null>(null);
+  const [aiScore, setAiScore] = useState<LeadAiScore | null>(null);
   // A status the telecaller picked but has not saved. It is saved only when a task or a note is saved with it, so the
   // timeline never shows a status change nobody followed up; closing the drawer simply drops it.
   const pendingRef = useRef<LeadStatus | null>(initialPendingStatus ?? null);
@@ -277,7 +282,8 @@ export function LeadDrawer({ lead, timezone, assignees = [], isOwner = false, on
             <FactTile icon={Megaphone} label="Ad" wide>{lead.adName}</FactTile>
           </dl>
         </section>
-        <LeadFormAnswers leadId={lead.id} onDetails={setDetails} />
+        {aiScore ? <LeadAiScoreCard score={aiScore} label={lead.label} /> : null}
+        <LeadFormAnswers leadId={lead.id} onDetails={setDetails} onAiScore={setAiScore} />
         {details ? <LeadNeedCard leadId={lead.id} details={details} onSaved={(saved) => onDetailsChange?.(lead.id, saved)} /> : null}
         {/* Who owns the lead comes after what the lead asked for: the telecaller reads the answers before every call. */}
         {onAssigneeChange
@@ -304,7 +310,8 @@ export function LeadDrawer({ lead, timezone, assignees = [], isOwner = false, on
               commitStatus={commitPendingStatus} onTaskCreated={(savedStatus) => { markDone("task"); if (savedStatus) applySavedStatus(savedStatus); }} />
           </StepItem>
           <StepItem number={3} done={shown.note} current={currentStep === "note"}>
-            <NoteForm leadId={lead.id} onSaved={afterNoteSaved} />
+            <LeadNoteForm leadId={lead.id} timezone={timezone} tasks={tasks} locked={isTaskCreationLocked(displayStatus)} pendingStatus={pendingStatus} onSaved={afterNoteSaved}
+              onTaskCreated={(savedStatus) => { markDone("task"); if (savedStatus) applySavedStatus(savedStatus); }} />
           </StepItem>
         </ol>
         <LeadTimeline ref={timelineRef} leadId={lead.id} timezone={timezone} />
@@ -419,7 +426,7 @@ function AssigneeCard({ lead, assignees, onChanged }: {
   </div>;
 }
 
-type LeadTaskState = ReturnType<typeof useLeadTask>;
+export type LeadTaskState = ReturnType<typeof useLeadTask>;
 
 /** The lead's one open task: loading (undefined), none (null) or the task. */
 function useLeadTask(leadId: string, onOpenTaskChange: (hasOpenTask: boolean, title?: string | null) => void, onChanged: () => void) {
@@ -462,13 +469,6 @@ function useLeadTask(leadId: string, onOpenTaskChange: (hasOpenTask: boolean, ti
   return { openTask, loadError, justClosed, setJustClosed, setOpenTask, reload, onChanged, report: (hasOpenTask: boolean, title?: string | null) => reportRef.current(hasOpenTask, title) };
 }
 
-const DUE_IN_PAST_MESSAGE = "Pick a due time later than now.";
-
-/** Both inputs filled with a real date and time (an emptied date or time input gives ""). */
-function isDueChoice(date: string, time: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) && TIME_PATTERN.test(time);
-}
-
 /** A due instant as the date + HH:mm the company clock shows, the values the date and time inputs take. */
 function wallClockOf(dueAt: string, timezone: string): { date: string; time: string } {
   const { date, hour, minute } = nowInZone(timezone, new Date(dueAt));
@@ -479,11 +479,6 @@ function wallClockOf(dueAt: string, timezone: string): { date: string; time: str
 function dueLine(dueAt: string, repeat: TaskRepeatRule, timezone: string): string {
   const repeats = describeRepeat(repeat);
   return `Due ${formatTaskDue(dueAt, timezone)}${repeats ? ` · ${repeats}` : ""}`;
-}
-
-/** True when the instant is now or already gone; a due time must be later than now. */
-function isNotFuture(instant: Date): boolean {
-  return instant.getTime() <= Date.now();
 }
 
 /** The preset whose date lands on `date`, or "custom" when none of them do. */
@@ -710,68 +705,5 @@ function NewTaskForm({ leadId, timezone, tasks, pendingStatus, onCreated }: { le
     <div className="mvp-task-card__actions">
       <button type="submit" className="mvp-task-button mvp-task-button--primary" disabled={busy || !title.trim() || !dueAt}>{busy ? "Saving..." : "Add task"}</button>
     </div>
-  </form>;
-}
-
-const HOURS_24: readonly PickerOption[] = Array.from({ length: 24 }, (_, hour) => { const text = String(hour).padStart(2, "0"); return { value: text, label: text }; });
-const MINUTES: readonly PickerOption[] = Array.from({ length: 60 }, (_, minute) => { const text = String(minute).padStart(2, "0"); return { value: text, label: text }; });
-
-/** A 24-hour clock (hour 00-23, minutes). The value stays "HH:mm", the same as the time input it replaces. */
-function TimeField({ label, value, onChange }: { label: string; value: string; onChange: (time: string) => void }) {
-  const hourLabelId = useId();
-  const minuteLabelId = useId();
-  const [rawHour, rawMinute] = value.split(":");
-  const hour = (rawHour ?? "00").padStart(2, "0");
-  const minute = (rawMinute ?? "00").padStart(2, "0");
-
-  function change(next: { hour?: string; minute?: string }) {
-    onChange(`${next.hour ?? hour}:${next.minute ?? minute}`);
-  }
-
-  return <div className="mvp-task-card__field" role="group" aria-label={label}><span>{label}</span>
-    <div className="mvp-task-card__time">
-      <div className="mvp-task-card__time-part"><span id={hourLabelId} hidden>Hour</span>
-        <OptionPicker labelId={hourLabelId} value={hour} options={HOURS_24} scrollable onChange={(next) => change({ hour: next })} />
-      </div>
-      <div className="mvp-task-card__time-part"><span id={minuteLabelId} hidden>Minutes</span>
-        <OptionPicker labelId={minuteLabelId} value={minute} options={MINUTES} scrollable onChange={(next) => change({ minute: next })} />
-      </div>
-    </div>
-  </div>;
-}
-
-function NoteForm({ leadId, onSaved }: { leadId: string; onSaved: () => Promise<void> }) {
-  const [body, setBody] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const noteId = useId();
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const text = body.trim();
-    if (!text) return;
-    setBusy(true); setError(null);
-    try {
-      const response = await fetch(`/api/leads/${leadId}/notes`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body: text }) });
-      if (!response.ok) throw new Error(await readError(response, "The note could not be saved."));
-      setBody("");
-      await onSaved();
-    } catch (cause) {
-      setError(message(cause, "The note could not be saved."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <form className="mvp-note-form" onSubmit={(event) => void submit(event)}>
-    <label htmlFor={noteId} className="mvp-lead-drawer__section-title">Add a note</label>
-    {error ? <div className="mvp-inline-error" role="alert">{error}</div> : null}
-    <textarea id={noteId} className="mvp-settings-input mvp-lead-drawer__textarea" rows={3} maxLength={NOTE_MAX_LENGTH} value={body}
-      onChange={(event) => setBody(event.target.value)} placeholder="What did the customer say?" />
-    <div className="mvp-note-form__footer">
-      <span className="mvp-note-form__count">{body.length}/{NOTE_MAX_LENGTH}</span>
-      <button type="submit" className="mvp-task-button mvp-task-button--primary" disabled={busy || !body.trim()}>{busy ? "Saving..." : "Save note"}</button>
-    </div>
-    <p className="mvp-note-form__hint">Notes can&apos;t be edited or deleted once saved.</p>
   </form>;
 }

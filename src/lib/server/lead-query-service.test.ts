@@ -281,6 +281,36 @@ describe("deleteLead", () => {
 const NO_DETAILS = { need: null, budgetFrom: null, budgetTo: null };
 
 describe("getLeadFormAnswers", () => {
+  /** lead_data answers with `leads`, the AI label table with `row`. */
+  function withLead(leads: ReturnType<typeof builder>, row: { data: unknown; error: unknown } = { data: null, error: null }) {
+    const scores = builder(row as never);
+    mocks.from.mockImplementation((table: string) => (table === "lead_label_classifications" ? scores : leads));
+    return scores;
+  }
+
+  const row = (values: Record<string, unknown>) => ({ data: { ai_label: null, ai_score: null, ai_reasons: null, ai_reason: null, ...values }, error: null });
+  it.each([
+    ["a scored lead", {}, row({ ai_label: "Hot", ai_score: 82, ai_reasons: ["Buying soon", "Loan ready"], ai_reason: "Buying soon; Loan ready" }), { state: "scored", label: "Hot", score: 82, reasons: ["Buying soon", "Loan ready"] }],
+    ["a score of 0", {}, row({ ai_label: "Cold", ai_score: 0, ai_reasons: [] }), { state: "scored", label: "Cold", score: 0, reasons: [] }],
+    ["a lead labelled before scores were kept", {}, row({ ai_label: "Warm", ai_reason: "Budget fits" }), { state: "scored", label: "Warm", score: null, reasons: ["Budget fits"] }],
+    ["a scored lead whose label the team changed", { label_source: "telecaller" }, row({ ai_label: "Hot", ai_score: 70, ai_reasons: ["x"] }), { state: "scored", label: "Hot", score: 70, reasons: ["x"] }],
+    ["a lead still waiting", { lead_source: "facebook", label_source: "default" }, row({}), { state: "waiting" }],
+    ["a lead added by hand", { lead_source: "telecaller", label_source: "telecaller" }, row({}), { state: "by_hand" }],
+    ["a lead the team labelled first", { lead_source: "facebook", label_source: "telecaller" }, row({}), { state: "team" }],
+  ])("gives the AI score of %s", async (_case, lead, classification, expected) => {
+    const scores = withLead(builder({ data: { field_data: [], ...lead }, error: null }), classification);
+    expect((await getLeadFormAnswers(context, "lead-1")).aiScore).toEqual(expected);
+    expect(scores.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
+    expect(scores.eq).toHaveBeenCalledWith("lead_id", "lead-1");
+  });
+
+  it("still gives the answers when the score cannot be read", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    withLead(builder({ data: { field_data: [{ name: "city", values: ["Chennai"] }] }, error: null }), { data: null, error: { code: "42703", message: "column does not exist" } });
+    expect(await getLeadFormAnswers(context, "lead-1")).toMatchObject({ answers: [{ name: "city", values: ["Chennai"] }], aiScore: { state: "unavailable" } });
+    log.mockRestore();
+  });
+
   it("reads only the answers, need and budget of the tenant-scoped lead and keeps the form's order without name, email and phone", async () => {
     const leads = builder({ data: { field_data: [
       { name: "full_name", values: ["Kumar"] },
@@ -291,17 +321,17 @@ describe("getLeadFormAnswers", () => {
       { name: "first_name", values: ["K"] },
       { name: "preferred_areas", values: ["Anna Nagar", "  ", "Velachery"] },
     ], buyer_need: "2 BHK", budget_from: null, budget_to: 7_500_000 }, error: null });
-    mocks.from.mockReturnValue(leads);
+    withLead(leads);
     const result = await getLeadFormAnswers(context, "lead-1");
     expect(mocks.from).toHaveBeenCalledWith("lead_data");
-    expect(leads.select).toHaveBeenCalledWith("field_data,buyer_need,budget_from,budget_to");
+    expect(leads.select).toHaveBeenCalledWith("field_data,buyer_need,budget_from,budget_to,lead_source,label_source");
     expect(leads.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
     expect(leads.eq).toHaveBeenCalledWith("id", "lead-1");
     expect(result).toEqual({ answers: [
       { name: "budget_range", values: ["70_lakhs"] },
       { name: "home_loan_needed?", values: ["no"] },
       { name: "preferred_areas", values: ["Anna Nagar", "Velachery"] },
-    ], details: { need: "2 BHK", budgetFrom: null, budgetTo: 7_500_000 } });
+    ], details: { need: "2 BHK", budgetFrom: null, budgetTo: 7_500_000 }, aiScore: { state: "waiting" } });
   });
 
   it("skips unanswered and malformed entries instead of failing", async () => {
@@ -313,13 +343,13 @@ describe("getLeadFormAnswers", () => {
       "garbage",
       { name: "site_visit", values: [3, " this_weekend "] },
     ] }, error: null });
-    mocks.from.mockReturnValue(leads);
-    expect(await getLeadFormAnswers(context, "lead-1")).toEqual({ answers: [{ name: "site_visit", values: ["this_weekend"] }], details: NO_DETAILS });
+    withLead(leads);
+    expect(await getLeadFormAnswers(context, "lead-1")).toEqual({ answers: [{ name: "site_visit", values: ["this_weekend"] }], details: NO_DETAILS, aiScore: { state: "waiting" } });
   });
 
   it("returns no answers when field_data is not an array", async () => {
-    mocks.from.mockReturnValue(builder({ data: { field_data: null }, error: null }));
-    expect(await getLeadFormAnswers(context, "lead-1")).toEqual({ answers: [], details: NO_DETAILS });
+    withLead(builder({ data: { field_data: null }, error: null }));
+    expect(await getLeadFormAnswers(context, "lead-1")).toEqual({ answers: [], details: NO_DETAILS, aiScore: { state: "waiting" } });
   });
 
   it("throws LEAD_NOT_FOUND for a lead outside this tenant, and LEAD_ANSWERS_FAILED on a database error", async () => {

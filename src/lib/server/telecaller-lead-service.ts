@@ -13,6 +13,8 @@ export interface CallInLeadInput {
   cameFromRefId?: string;
   /** YYYY-MM-DD in the company's timezone; left out = today. */
   callDate?: string;
+  /** What the buyer wants and can spend (whole rupees), saved in the same transaction as the lead. */
+  need?: string; budgetFrom?: number; budgetTo?: number;
 }
 
 /** One platform the "+" form offers: connected right now, with the named ads or campaigns a lead can be credited to. */
@@ -22,12 +24,12 @@ export interface CallInOrigins { today: string; minDate: string; platforms: Call
 const ORIGIN_CHANGED_MESSAGE = "The connected lead platforms or ads changed. Check \"Came from\" and save again.";
 
 /**
- * Adds a call-in lead (a lead a member took over the phone). The create_call_in_lead RPC does the whole write in one
+ * Adds a call-in lead (a lead a member took over the phone). The create_call_in_lead_with_details RPC does the whole write in one
  * transaction: membership check, "Came from" and call-date checks, duplicate-phone check, insert, classification row
- * (no AI), and assignment to the person who added it.
+ * (no AI), assignment to the person who added it, and the need and budget.
  */
 export async function createTelecallerLead(context: TenantRequestContext, input: CallInLeadInput): Promise<{ id: string }> {
-  const { data, error } = await getSupabaseAdminClient().rpc("create_call_in_lead", {
+  const { data, error } = await getSupabaseAdminClient().rpc("create_call_in_lead_with_details", {
     p_tenant_id: context.tenantId,
     p_actor_user_id: context.userId,
     p_lead_name: input.leadName,
@@ -37,6 +39,9 @@ export async function createTelecallerLead(context: TenantRequestContext, input:
     p_came_from_platform: input.cameFromPlatform ?? null,
     p_came_from_ref_id: input.cameFromRefId ?? null,
     p_call_date: input.callDate ?? null,
+    p_buyer_need: input.need ?? null,
+    p_budget_from: input.budgetFrom ?? null,
+    p_budget_to: input.budgetTo ?? null,
   });
   if (error) {
     if (error.code === "42501") throw new AppError("You are not allowed to add leads for this company.", { status: 403, code: "LEAD_CREATE_FORBIDDEN" });

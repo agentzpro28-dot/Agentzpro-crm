@@ -2,7 +2,8 @@ import "server-only";
 
 import { getSupabaseAdminClient } from "@/lib/server/supabase-admin";
 import { redactLeadFieldsForAi } from "@/lib/server/lead-redaction";
-import { AiClassificationError, classifyLead } from "@/lib/server/label-ai-client";
+import { classifyLead } from "@/lib/server/label-ai-client";
+import { AiRequestError } from "@/lib/server/openrouter-client";
 
 const RETRY_DELAYS_MS = [30_000, 60_000, 2 * 60_000, 5 * 60_000, 15 * 60_000] as const;
 // Stop claiming new work once a sweep has run this long. One AI call is capped
@@ -61,13 +62,15 @@ export class LabelClassificationService {
       const lead = await this.loadLead(claimed);
       const redactedFields = redactLeadFieldsForAi(lead.field_data);
       const classification = await classifyLead({ redactedFields, adName: lead.ad_name, status: lead.status }, claimed.retry_count);
-      const { error } = await getSupabaseAdminClient().rpc("complete_label_classification", {
+      const { error } = await getSupabaseAdminClient().rpc("complete_scored_label_classification", {
         p_lead_id: claimed.lead_id,
         p_tenant_id: claimed.tenant_id,
         p_claim_token: claimed.claim_token,
         p_ai_label: classification.label,
         p_ai_confidence: classification.confidence,
-        p_ai_reason: classification.reason,
+        p_ai_reason: classification.reasons.join("; "),
+        p_ai_score: classification.score,
+        p_ai_reasons: classification.reasons,
       });
       if (error) throw new Error("Label classification completion could not be saved.");
     } catch (error) {
@@ -120,7 +123,7 @@ function logWorkerIssue(code: string, details: Record<string, string> = {}): voi
 }
 
 function classifyFailure(error: unknown): { code: string; message: string } {
-  if (error instanceof AiClassificationError) {
+  if (error instanceof AiRequestError) {
     return { code: error.code, message: error.message };
   }
   if (error instanceof Error) {

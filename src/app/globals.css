@@ -3919,6 +3919,25 @@ body.mvp-drawer-resizing .mvp-lead-drawer { animation: none; pointer-events: non
 .mvp-note-form__footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .mvp-note-form__count, .mvp-note-form__hint { color: var(--text-muted); font-size: .76rem; }
 .mvp-note-form__hint { margin: 0; line-height: 1.4; }
+.mvp-note-form__buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* AI: the score card, the note summary box and the "Fill the form with AI" button. */
+.mvp-ai-button { gap: 6px; }
+.mvp-ai-status { margin: 0; color: var(--text-muted); font-size: .8rem; font-weight: 600; line-height: 1.4; }
+.mvp-ai-status:empty { display: none; }
+.mvp-ai-score { display: grid; gap: 8px; }
+.mvp-ai-score__label { margin-left: auto; }
+.mvp-ai-score__number { margin: 0; color: var(--text-muted); font-size: .84rem; font-weight: 600; }
+.mvp-ai-score__number strong { color: var(--text); font-size: 2rem; font-weight: 800; line-height: 1.1; }
+.mvp-ai-score__reasons { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: .88rem; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.mvp-ai-summary { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); }
+.mvp-ai-summary__head { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .84rem; font-weight: 800; }
+.mvp-ai-summary__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.mvp-call-in__message { display: grid; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.mvp-call-in__message label { color: var(--text-muted); font-size: .78rem; font-weight: 800; }
+.mvp-call-in__message label small { font-weight: 600; }
+.mvp-call-in__message .mvp-ai-button { justify-self: start; }
+.mvp-call-in__pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
 
 .mvp-timeline { display: grid; gap: 0; padding: 4px 0 8px; }
 .mvp-timeline .mvp-lead-drawer__section-title { margin: 0; }

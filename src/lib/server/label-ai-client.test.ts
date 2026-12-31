@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AiClassificationError, classifyLead } from "@/lib/server/label-ai-client";
+import { classifyLead } from "@/lib/server/label-ai-client";
+import { AiRequestError } from "@/lib/server/openrouter-client";
 
 vi.mock("@/lib/server/ai-env", () => ({
   getAiEnv: () => ({ OPENROUTER_API_KEY: "test-key" }),
@@ -24,9 +25,9 @@ const input = { redactedFields: [{ name: "budget", values: ["50 lakh"] }], adNam
 
 describe("classifyLead", () => {
   it("asks OpenRouter for Gemini with OpenAI as the backup, only at companies that do not keep the data", async () => {
-    fetchMock.mockResolvedValue(respondWithContent(JSON.stringify({ label: "Hot", confidence: 0.87, reason: "Ready to buy" })));
+    fetchMock.mockResolvedValue(respondWithContent(JSON.stringify({ score: 82, confidence: 0.87, reasons: ["Ready to buy"] })));
     const result = await classifyLead(input);
-    expect(result).toEqual({ label: "Hot", confidence: 0.87, reason: "Ready to buy" });
+    expect(result).toEqual({ label: "Hot", score: 82, confidence: 0.87, reasons: ["Ready to buy"] });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect((init.headers as Record<string, string>).authorization).toBe("Bearer test-key");
@@ -36,14 +37,14 @@ describe("classifyLead", () => {
       reasoning: { effort: "low" },
       max_tokens: 4_000,
       provider: { only: ["google-vertex", "google-ai-studio", "openai"], data_collection: "deny", require_parameters: true },
-      response_format: { type: "json_schema", json_schema: { strict: true, schema: { properties: { label: { enum: ["Hot", "Warm", "Cold"] } }, additionalProperties: false } } },
+      response_format: { type: "json_schema", json_schema: { strict: true, schema: { required: ["score", "confidence", "reasons"], additionalProperties: false } } },
     });
     // Google Vertex and OpenAI do not take a temperature: with require_parameters it would rule them out.
     expect(Object.keys(body).sort()).toEqual(["max_tokens", "messages", "models", "provider", "reasoning", "response_format"]);
   });
 
   it("starts with the other model on every second try", async () => {
-    fetchMock.mockImplementation(async () => respondWithContent(JSON.stringify({ label: "Hot", confidence: 0.9, reason: "x" })));
+    fetchMock.mockImplementation(async () => respondWithContent(JSON.stringify({ score: 80, confidence: 0.9, reasons: ["x"] })));
     for (const attempt of [1, 2, 3, 4]) await classifyLead(input, attempt);
     const first = fetchMock.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string).models[0]);
     expect(first).toEqual(["google/gemini-3.6-flash", "openai/gpt-5.6-luna", "google/gemini-3.6-flash", "openai/gpt-5.6-luna"]);
@@ -51,7 +52,7 @@ describe("classifyLead", () => {
 
   it.each([
     ["at the top", { error: { code: 429, message: "slow down" } }, "AI_GATEWAY_HTTP_429"],
-    ["on the answer, next to half a reply", { choices: [{ error: { code: 503 }, message: { content: '{"label":"Hot"' } }] }, "AI_GATEWAY_HTTP_503"],
+    ["on the answer, next to half a reply", { choices: [{ error: { code: 503 }, message: { content: '{"score":80' } }] }, "AI_GATEWAY_HTTP_503"],
     ["without a number", { error: { code: "server_error" } }, "AI_GATEWAY_HTTP_502"],
   ])("reads an error inside a 200 reply: %s", async (_case, reply, code) => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify(reply), { status: 200 }));
@@ -82,7 +83,7 @@ describe("classifyLead", () => {
   });
 
   it("never includes redacted lead data verbatim in a way that loses fields", async () => {
-    fetchMock.mockResolvedValue(respondWithContent(JSON.stringify({ label: "Warm", confidence: 0.5, reason: "Some interest" })));
+    fetchMock.mockResolvedValue(respondWithContent(JSON.stringify({ score: 45, confidence: 0.5, reasons: ["Some interest"] })));
     await classifyLead(input);
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string) as { messages: Array<{ content: string }> };
@@ -100,33 +101,48 @@ describe("classifyLead", () => {
     await expect(classifyLead(input)).rejects.toMatchObject({ retryable: true, code: "AI_RESPONSE_NOT_JSON" });
   });
 
-  it.each([
-    ["a lowercase label", { label: "hot", confidence: 0.8, reason: "x" }, { label: "Hot", confidence: 0.8 }],
-    ["an upper-case, padded label", { label: " WARM ", confidence: 0.5, reason: "x" }, { label: "Warm", confidence: 0.5 }],
-    ["a confidence sent as a string", { label: "Cold", confidence: "0.7", reason: "x" }, { label: "Cold", confidence: 0.7 }],
-  ])("accepts %s", async (_case, reply, expected) => {
-    fetchMock.mockResolvedValue(respondWithContent(JSON.stringify(reply)));
-    await expect(classifyLead(input)).resolves.toMatchObject(expected);
+  it.each([[100, "Hot"], [60, "Hot"], [59.6, "Hot"], [59, "Warm"], [30, "Warm"], [29, "Cold"], [0, "Cold"]])("works out the label from the score: %s is %s", async (score, label) => {
+    fetchMock.mockResolvedValue(respondWithContent(JSON.stringify({ score, confidence: 0.8, reasons: ["x"], label: "Not Interested" })));
+    await expect(classifyLead(input)).resolves.toMatchObject({ label, score: Math.round(score) });
+  });
+
+  it("accepts numbers sent as strings, and cuts reasons that are too many or too long", async () => {
+    fetchMock.mockResolvedValue(respondWithContent(JSON.stringify({ score: "72", confidence: "0.7", reasons: [" a ", "", "b".repeat(300), "c", "d", "e"] })));
+    await expect(classifyLead(input)).resolves.toEqual({ label: "Hot", score: 72, confidence: 0.7, reasons: ["a", "b".repeat(100), "c", "d"] });
   });
 
   it("extracts the JSON object when the model adds text around it", async () => {
-    fetchMock.mockResolvedValue(respondWithContent('Here is the result: {"label": "Hot", "confidence": 0.9, "reason": "Ready"} Hope this helps.'));
-    await expect(classifyLead(input)).resolves.toEqual({ label: "Hot", confidence: 0.9, reason: "Ready" });
+    fetchMock.mockResolvedValue(respondWithContent('Here is the result: {"score": 90, "confidence": 0.9, "reasons": ["Ready"]} Hope this helps.'));
+    await expect(classifyLead(input)).resolves.toEqual({ label: "Hot", score: 90, confidence: 0.9, reasons: ["Ready"] });
   });
 
   it.each([
-    ["a non-numeric confidence string", { label: "Hot", confidence: "high", reason: "x" }],
-    ["an empty confidence string", { label: "Hot", confidence: "", reason: "x" }],
-    ["a label outside Hot/Warm/Cold", { label: "Not Interested", confidence: 0.9, reason: "x" }],
+    ["a score that is not a number", { score: "high", confidence: 0.9, reasons: ["x"] }],
+    ["an empty score", { score: "", confidence: 0.9, reasons: ["x"] }],
+    ["a score above 100", { score: 101, confidence: 0.9, reasons: ["x"] }],
+    ["the old reply with only a label", { label: "Hot", confidence: 0.9, reason: "x" }],
   ])("still rejects %s", async (_case, reply) => {
     fetchMock.mockResolvedValue(respondWithContent(JSON.stringify(reply)));
     await expect(classifyLead(input)).rejects.toMatchObject({ retryable: true, code: "AI_RESPONSE_SCHEMA_INVALID" });
   });
 
+  it("logs each call with its result, cost and time, never the lead's answers or the reply", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ model: "google/gemini-3.6-flash", usage: { cost: 0.0004, prompt_tokens: 500, completion_tokens: 60 }, choices: [{ message: { content: JSON.stringify({ score: 80, confidence: 1, reasons: ["Secret reason"] }) } }] })));
+    await classifyLead(input);
+    fetchMock.mockResolvedValueOnce(new Response("", { status: 402 }));
+    await classifyLead(input).catch(() => {});
+    const lines = log.mock.calls.map(([line]) => JSON.parse(String(line)));
+    expect(lines[0]).toMatchObject({ operation: "ai_call", feature: "lead_label", result: "ok", model: "google/gemini-3.6-flash", cost: 0.0004, input_tokens: 500, output_tokens: 60, duration_ms: expect.any(Number) });
+    expect(lines[1]).toMatchObject({ result: "AI_GATEWAY_HTTP_402", cost: null });
+    expect(JSON.stringify(lines)).not.toMatch(/50 lakh|Spring Sale|Secret reason/);
+    log.mockRestore();
+  });
+
   it("throws a retryable error when the JSON does not match the expected schema (belt-and-suspenders against a guardrail misconfiguration)", async () => {
-    fetchMock.mockImplementation(() => respondWithContent(JSON.stringify({ label: "Very Hot", confidence: 2, reason: "x" })));
+    fetchMock.mockImplementation(() => respondWithContent(JSON.stringify({ score: 80, confidence: 2, reasons: ["x"] })));
     const error = await classifyLead(input).catch((caught: unknown) => caught);
-    expect(error).toBeInstanceOf(AiClassificationError);
+    expect(error).toBeInstanceOf(AiRequestError);
     expect(error).toMatchObject({ retryable: true, code: "AI_RESPONSE_SCHEMA_INVALID" });
   });
 

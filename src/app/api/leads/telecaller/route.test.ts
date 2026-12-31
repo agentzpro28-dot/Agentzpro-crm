@@ -46,6 +46,10 @@ describe("POST /api/leads/telecaller", () => {
     [{ ...valid, callDate: "01/10/2026" }],
     [{ ...valid, cameFromRefName: "Villa Ad" }],
     [{ leadName: "Ravi" }],
+    [{ ...valid, budgetFrom: 8_000_000, budgetTo: 7_500_000 }],
+    [{ ...valid, budgetTo: 0 }],
+    [{ ...valid, budgetTo: 1.5 }],
+    [{ ...valid, need: "x".repeat(201) }],
   ])("rejects %j with 400", async (body) => {
     const response = await post(body);
     expect(response.status).toBe(400);
