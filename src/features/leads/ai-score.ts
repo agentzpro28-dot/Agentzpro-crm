@@ -12,8 +12,8 @@ export function labelForScore(score: number): "Hot" | "Warm" | "Cold" {
 
 /** What the "AI score" card shows for one lead. */
 export type LeadAiScore =
-  /** Scored by AI. `score` is null for a lead labelled before scores were kept. */
-  | { state: "scored"; score: number | null; label: string; reasons: string[] }
+  /** Scored by AI. `score` is null for a lead labelled before scores were kept; `teamLabel` is the label a person gave instead. */
+  | { state: "scored"; score: number | null; label: string; reasons: string[]; teamLabel: string | null }
   /** The AI has not scored it yet. */
   | { state: "waiting" }
   /** Added by hand: never sent to the AI. */

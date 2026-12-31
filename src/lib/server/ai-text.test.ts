@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { findPhones, maskContacts, numbersAreWritten, onlyIfWritten, toRupees, unmaskForReading } from "@/lib/server/ai-text";
+import { findPhones, maskContacts, normaliseDigits, numbersAreWritten, onlyIfWritten, toRupees, unmaskForReading } from "@/lib/server/ai-text";
 
 describe("findPhones", () => {
   it.each([
@@ -13,9 +13,17 @@ describe("findPhones", () => {
     ["9876543210 or +91 98765 43210, wife 9123456780", ["9876543210", "9123456780"]],
     ["Dubai +971501234567", ["+971501234567"]],
     ["044 23456789", ["044 23456789"]],
+    ["Ravi,9876543210", ["9876543210"]],
+    ["Ph.9876543210", ["9876543210"]],
+    ["98765.43210", ["98765.43210"]],
+    ["98765 - 43210", ["98765 - 43210"]],
+    ["(044) 24345678", ["(044) 24345678"]],
+    ["(+91)9876543210", ["9876543210"]],
+    ["7.5 cr, 9876543210", ["9876543210"]],
+    ["75 9876543210", ["9876543210"]],
   ])("%s", (text, expected) => expect(findPhones(text)).toEqual(expected));
 
-  it.each(["budget 7500000", "75,00,000 to 85,00,000", "7500000-8500000", "1200 sqft, 2 BHK, 600028", "10000000", "28-12-2026 at 11"])("never takes a price, area, pincode or date: %s", (text) => {
+  it.each(["budget 7500000", "75,00,000 to 85,00,000", "7500000-8500000", "1200 sqft, 2 BHK, 600028", "10000000", "28-12-2026 at 11", "7000-8000 sqft", "65.50 to 70.25 lakhs", "50,60,70 lakhs"])("never takes a price, area, pincode or date: %s", (text) => {
     expect(findPhones(text)).toEqual([]);
     expect(maskContacts(text)).toBe(text);
   });
@@ -23,13 +31,22 @@ describe("findPhones", () => {
 
 describe("maskContacts", () => {
   it("hides numbers, emails and every part of the known name, in any script", () => {
-    expect(maskContacts("Karthik Raja (karthik.r@mail.co.in, 98765 43210) wants 2 BHK. RAJA will call", "Karthik Raja")).toBe("[NAME] ([EMAIL], [PHONE]) wants 2 BHK. [NAME] will call");
-    expect(maskContacts("கார்த்திக் வருவார்", "கார்த்திக்")).toBe("[NAME] வருவார்");
+    expect(maskContacts("Karthik Raja (karthik.r@mail.co.in, 98765 43210) wants 2 BHK. RAJA will call", { name: "Karthik Raja" })).toBe("[NAME] ([EMAIL], [PHONE]) wants 2 BHK. [NAME] will call");
+    expect(maskContacts("கார்த்திக் வருவார்", { name: "கார்த்திக்" })).toBe("[NAME] வருவார்");
   });
   it("leaves longer words and initials alone, and copes with odd names", () => {
-    expect(maskContacts("Rajasthan plot, A block", "Raja A")).toBe("Rajasthan plot, A block");
-    expect(maskContacts("ok (test", "(test [a")).toBe("ok ([NAME]");
-    expect(maskContacts("hello", null)).toBe("hello");
+    expect(maskContacts("Rajasthan plot, A block", { name: "Raja A" })).toBe("Rajasthan plot, A block");
+    expect(maskContacts("ok (test", { name: "(test [a" })).toBe("ok ([NAME]");
+    expect(maskContacts("hello", { name: null, phone: null, email: null })).toBe("hello");
+  });
+  it("hides the lead's own number and email in any form, also a number our rules would not know", () => {
+    expect(maskContacts("office 2434 5678, mail RAVI@home", { phone: "24345678", email: "ravi@home" })).toBe("office [PHONE], mail [EMAIL]");
+    expect(maskContacts("(98765) 43210 wants 75 lakhs", { phone: "+919876543210" })).toBe("([PHONE] wants 75 lakhs");
+    expect(maskContacts("budget 75", { phone: "75" })).toBe("budget 75");
+  });
+  it("reads Tamil and Hindi digits", () => {
+    expect(findPhones(normaliseDigits("௯௮௭௬௫௪௩௨௧௦"))).toEqual(["9876543210"]);
+    expect(maskContacts(normaliseDigits("९८७६५ ४३२१०, ७५ lakh"))).toBe("[PHONE], 75 lakh");
   });
   it("turns placeholders the AI repeats into words", () => expect(unmaskForReading("[NAME] gave [PHONE]")).toBe("the buyer gave the phone number"));
 });

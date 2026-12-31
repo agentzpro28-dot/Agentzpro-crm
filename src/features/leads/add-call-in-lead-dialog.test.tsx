@@ -227,6 +227,18 @@ describe("Fill the form with AI", () => {
     expect(screen.getByText(/More than one phone number found/)).toBeInTheDocument();
   });
 
+  it("a second message replaces everything the first one filled, except what a person corrected", async () => {
+    fillReply = () => json(READ);
+    await open();
+    paste("From Priya");
+    await fill();
+    fireEvent.change(screen.getByPlaceholderText("Project the lead asked about"), { target: { value: "My Project" } });
+    fillReply = () => json({ ...READ, leadName: "Arun", phone: null, projectName: "Other Towers", need: null, budgetFrom: null, budgetTo: 9_000_000 });
+    paste("From Arun");
+    await fill();
+    expect([value("Full name"), value("10-digit mobile number"), value("Project the lead asked about"), value("2 BHK, Tambaram"), value("50"), value("75")]).toEqual(["Arun", "", "My Project", "", "", "90"]);
+  });
+
   it("drops a reply that comes after the message was changed", async () => {
     let answer: (response: Response) => void = () => {};
     fillReply = () => new Promise((resolve) => { answer = resolve; });

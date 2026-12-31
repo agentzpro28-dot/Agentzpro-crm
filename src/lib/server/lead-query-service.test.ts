@@ -290,10 +290,12 @@ describe("getLeadFormAnswers", () => {
 
   const row = (values: Record<string, unknown>) => ({ data: { ai_label: null, ai_score: null, ai_reasons: null, ai_reason: null, ...values }, error: null });
   it.each([
-    ["a scored lead", {}, row({ ai_label: "Hot", ai_score: 82, ai_reasons: ["Buying soon", "Loan ready"], ai_reason: "Buying soon; Loan ready" }), { state: "scored", label: "Hot", score: 82, reasons: ["Buying soon", "Loan ready"] }],
-    ["a score of 0", {}, row({ ai_label: "Cold", ai_score: 0, ai_reasons: [] }), { state: "scored", label: "Cold", score: 0, reasons: [] }],
-    ["a lead labelled before scores were kept", {}, row({ ai_label: "Warm", ai_reason: "Budget fits" }), { state: "scored", label: "Warm", score: null, reasons: ["Budget fits"] }],
-    ["a scored lead whose label the team changed", { label_source: "telecaller" }, row({ ai_label: "Hot", ai_score: 70, ai_reasons: ["x"] }), { state: "scored", label: "Hot", score: 70, reasons: ["x"] }],
+    ["a scored lead", {}, row({ ai_label: "Hot", ai_score: 82, ai_reasons: ["Buying soon", "Loan ready"], ai_reason: "Buying soon; Loan ready" }), { state: "scored", label: "Hot", score: 82, reasons: ["Buying soon", "Loan ready"], teamLabel: null }],
+    ["a score of 0", {}, row({ ai_label: "Cold", ai_score: 0, ai_reasons: [] }), { state: "scored", label: "Cold", score: 0, reasons: [], teamLabel: null }],
+    ["a lead labelled before scores were kept", {}, row({ ai_label: "Warm", ai_reason: "Budget fits" }), { state: "scored", label: "Warm", score: null, reasons: ["Budget fits"], teamLabel: null }],
+    ["a scored lead whose label the team changed", { label: "Cold", label_source: "telecaller" }, row({ ai_label: "Hot", ai_score: 70, ai_reasons: ["x"] }), { state: "scored", label: "Hot", score: 70, reasons: ["x"], teamLabel: "Cold" }],
+    ["a scored lead the team gave the same label", { label: "Hot", label_source: "telecaller" }, row({ ai_label: "Hot", ai_score: 70, ai_reasons: ["x"] }), { state: "scored", label: "Hot", score: 70, reasons: ["x"], teamLabel: null }],
+    ["a label only the AI owns, whatever the list on screen shows", { label: "Warm", label_source: "ai" }, row({ ai_label: "Hot", ai_score: 70, ai_reasons: ["x"] }), { state: "scored", label: "Hot", score: 70, reasons: ["x"], teamLabel: null }],
     ["a lead still waiting", { lead_source: "facebook", label_source: "default" }, row({}), { state: "waiting" }],
     ["a lead added by hand", { lead_source: "telecaller", label_source: "telecaller" }, row({}), { state: "by_hand" }],
     ["a lead the team labelled first", { lead_source: "facebook", label_source: "telecaller" }, row({}), { state: "team" }],
@@ -324,7 +326,7 @@ describe("getLeadFormAnswers", () => {
     withLead(leads);
     const result = await getLeadFormAnswers(context, "lead-1");
     expect(mocks.from).toHaveBeenCalledWith("lead_data");
-    expect(leads.select).toHaveBeenCalledWith("field_data,buyer_need,budget_from,budget_to,lead_source,label_source");
+    expect(leads.select).toHaveBeenCalledWith("field_data,buyer_need,budget_from,budget_to,lead_source,label,label_source");
     expect(leads.eq).toHaveBeenCalledWith("tenant_id", "tenant-a");
     expect(leads.eq).toHaveBeenCalledWith("id", "lead-1");
     expect(result).toEqual({ answers: [

@@ -282,7 +282,7 @@ export function LeadDrawer({ lead, timezone, assignees = [], isOwner = false, on
             <FactTile icon={Megaphone} label="Ad" wide>{lead.adName}</FactTile>
           </dl>
         </section>
-        {aiScore ? <LeadAiScoreCard score={aiScore} label={lead.label} /> : null}
+        {aiScore ? <LeadAiScoreCard score={aiScore} /> : null}
         <LeadFormAnswers leadId={lead.id} onDetails={setDetails} onAiScore={setAiScore} />
         {details ? <LeadNeedCard leadId={lead.id} details={details} onSaved={(saved) => onDetailsChange?.(lead.id, saved)} /> : null}
         {/* Who owns the lead comes after what the lead asked for: the telecaller reads the answers before every call. */}

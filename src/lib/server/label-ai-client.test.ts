@@ -37,7 +37,7 @@ describe("classifyLead", () => {
       reasoning: { effort: "low" },
       max_tokens: 4_000,
       provider: { only: ["google-vertex", "google-ai-studio", "openai"], data_collection: "deny", require_parameters: true },
-      response_format: { type: "json_schema", json_schema: { strict: true, schema: { required: ["score", "confidence", "reasons"], additionalProperties: false } } },
+      response_format: { type: "json_schema", json_schema: { strict: true, schema: { required: ["label", "confidence", "reason", "score", "reasons"], additionalProperties: false } } },
     });
     // Google Vertex and OpenAI do not take a temperature: with require_parameters it would rule them out.
     expect(Object.keys(body).sort()).toEqual(["max_tokens", "messages", "models", "provider", "reasoning", "response_format"]);

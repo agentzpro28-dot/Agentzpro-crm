@@ -550,7 +550,7 @@ export async function getLeadFormAnswers(context: TenantRequestContext, leadId: 
   const db = getSupabaseAdminClient();
   const [lead, classification] = await Promise.all([
     db.from("lead_data")
-      .select("field_data,buyer_need,budget_from,budget_to,lead_source,label_source")
+      .select("field_data,buyer_need,budget_from,budget_to,lead_source,label,label_source")
       .eq("tenant_id", context.tenantId)
       .eq("id", leadId)
       .maybeSingle(),
@@ -570,13 +570,17 @@ export async function getLeadFormAnswers(context: TenantRequestContext, leadId: 
   };
 }
 
-function toAiScore(lead: { lead_source?: unknown; label_source?: unknown }, row: { ai_label?: unknown; ai_score?: unknown; ai_reasons?: unknown; ai_reason?: unknown } | null): LeadAiScore {
+function toAiScore(lead: { lead_source?: unknown; label?: unknown; label_source?: unknown }, row: { ai_label?: unknown; ai_score?: unknown; ai_reasons?: unknown; ai_reason?: unknown } | null): LeadAiScore {
   const label = asNullableString(row?.ai_label);
   if (label) {
     const reasons = Array.isArray(row?.ai_reasons) ? row.ai_reasons.filter((reason): reason is string => typeof reason === "string") : [];
     // A lead labelled before scores were kept has one sentence and no number.
     const sentence = asNullableString(row?.ai_reason);
-    return { state: "scored", label, score: typeof row?.ai_score === "number" ? row.ai_score : null, reasons: reasons.length || !sentence ? reasons : [sentence] };
+    return {
+      state: "scored", label, score: typeof row?.ai_score === "number" ? row.ai_score : null,
+      reasons: reasons.length || !sentence ? reasons : [sentence],
+      teamLabel: lead.label_source === "telecaller" && lead.label !== label ? asNullableString(lead.label) : null,
+    };
   }
   if (lead.lead_source === "telecaller") return { state: "by_hand" };
   return { state: lead.label_source === "telecaller" ? "team" : "waiting" };

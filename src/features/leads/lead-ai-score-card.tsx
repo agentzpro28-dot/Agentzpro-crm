@@ -10,8 +10,8 @@ const EMPTY_TEXT: Record<Exclude<LeadAiScore["state"], "scored">, string> = {
   unavailable: "The AI score could not be loaded.",
 };
 
-/** The score AI gave the lead when it arrived, and why. Read-only; `label` is the lead's label now, which the team may have changed. */
-export function LeadAiScoreCard({ score, label }: { score: LeadAiScore; label?: string }) {
+/** The score AI gave the lead when it arrived, and why. Read-only. */
+export function LeadAiScoreCard({ score }: { score: LeadAiScore }) {
   const headingId = useId();
   return <section className="mvp-form-answers" aria-labelledby={headingId}>
     <header className="mvp-form-answers__head">
@@ -22,7 +22,7 @@ export function LeadAiScoreCard({ score, label }: { score: LeadAiScore; label?: 
     {score.state !== "scored" ? <p className="mvp-form-answers__empty">{EMPTY_TEXT[score.state]}</p> : <div className="mvp-ai-score">
       {score.score !== null ? <p className="mvp-ai-score__number"><strong>{score.score}</strong><span> out of 100</span></p> : null}
       {score.reasons.length ? <ul className="mvp-ai-score__reasons">{score.reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul> : null}
-      {label && label !== score.label ? <p className="mvp-form-answers__empty">Your team changed the label to {label}.</p> : null}
+      {score.teamLabel ? <p className="mvp-form-answers__empty">Your team changed the label to {score.teamLabel}.</p> : null}
     </div>}
   </section>;
 }

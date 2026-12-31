@@ -8,7 +8,22 @@ import "server-only";
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 // An Indian mobile number (with or without +91 / 0), any other number written with a + country code, or a landline
 // with its 0 area code. Never a bare run of digits, which may be a price: 7500000 is 75 lakh.
-const PHONE = /(?<![\d.,])(?:(?:\+?91[\s-]{0,2}|0)?[6-9]\d(?:[\s-]?\d){8}|\+(?!91[\s-]{0,2}[6-9])\d(?:[\s-]?\d){7,14}|0\d{2,4}[\s-]?\d{6,8})(?!\d)/gu;
+// People split numbers with spaces, dashes and dots; a digit, or a digit and a separator, before it means it is part of a longer number.
+const GAP = "[\\s.\\-]{0,3}";
+const PHONE = new RegExp(
+  `(?<!\\d)(?<!\\d[.,])(?:(?:\\+?91${GAP}|0)?[6-9]\\d(?:${GAP}\\d){8}|\\+(?!91${GAP}[6-9])\\d(?:${GAP}\\d){7,14}|\\(?0\\d{2,4}\\)?${GAP}\\d{3,4}${GAP}\\d{3,4})(?!\\d)`, "gu");
+
+// The first digit of each script a phone keyboard in India may type.
+const DIGIT_ZEROS = [0x0660, 0x06f0, 0x0966, 0x09e6, 0x0a66, 0x0ae6, 0x0be6, 0x0c66, 0x0ce6, 0x0d66, 0xff10];
+
+/** Tamil, Hindi and other digits as 0-9, so every rule below sees them. */
+export function normaliseDigits(text: string): string {
+  return text.replace(/\p{Nd}/gu, (digit) => {
+    const code = digit.codePointAt(0)!;
+    const zero = DIGIT_ZEROS.find((start) => code >= start && code < start + 10);
+    return zero === undefined ? digit : String(code - zero);
+  });
+}
 
 /** Every phone number in the text as it was written, each number once. */
 export function findPhones(text: string): string[] {
@@ -23,11 +38,19 @@ export function findPhones(text: string): string[] {
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Hides phone numbers and emails, and each part of the lead's own name when it is known. */
-export function maskContacts(text: string, leadName?: string | null): string {
-  let masked = text.replace(EMAIL, "[EMAIL]").replace(PHONE, "[PHONE]");
+export interface KnownContact { name?: string | null; phone?: string | null; email?: string | null }
+
+/** Hides phone numbers and emails, and the lead's own details when they are known, however they are written. */
+export function maskContacts(text: string, known: KnownContact = {}): string {
+  let masked = text;
+  if (known.email?.trim()) masked = masked.replace(new RegExp(escapeRegExp(known.email.trim()), "giu"), "[EMAIL]");
+  masked = masked.replace(EMAIL, "[EMAIL]");
+  // The lead's own number, also one our rules would not take for a phone (a landline without its area code).
+  const digits = (known.phone ?? "").replace(/\D/g, "").slice(-10);
+  if (digits.length >= 6) masked = masked.replace(new RegExp(`(?<!\\d)(?:\\+?\\d{1,3}${GAP})?${digits.split("").join("[\\s.()\\-]{0,3}")}(?!\\d)`, "gu"), "[PHONE]");
+  masked = masked.replace(PHONE, "[PHONE]");
   // Longest first, so a short part never cuts a longer one in half. One- and two-letter parts are initials.
-  const parts = (leadName ?? "").split(/[^\p{L}\p{M}]+/u).filter((part) => part.length > 2).sort((a, b) => b.length - a.length);
+  const parts = (known.name ?? "").split(/[^\p{L}\p{M}]+/u).filter((part) => part.length > 2).sort((a, b) => b.length - a.length);
   for (const part of parts) masked = masked.replace(new RegExp(`(?<![\\p{L}\\p{M}])${escapeRegExp(part)}(?![\\p{L}\\p{M}])`, "giu"), "[NAME]");
   return masked.replace(/\[NAME\](?:\s+\[NAME\])+/g, "[NAME]");
 }

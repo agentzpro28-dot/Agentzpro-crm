@@ -59,6 +59,8 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
   // What the boxes hold right now: an AI reply arrives after more may have been typed.
   const valuesRef = useRef(values);
   useEffect(() => { valuesRef.current = values; }, [values]);
+  /** What the AI put in each box from the last message. */
+  const filledByAi = useRef<Partial<Values>>({});
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -102,15 +104,24 @@ export function AddCallInLeadDialog({ onClose, onSaved }: { onClose: () => void;
     setFormError(null);
   };
 
-  /** Puts what the AI read into the boxes that are still empty. Nothing is saved, and nothing typed is replaced. */
+  /**
+   * Puts what the AI read into the boxes that are empty or still hold what the AI put there from an earlier message, so two
+   * buyers never mix. Nothing is saved, and nothing a person typed or corrected is replaced.
+   */
   const applyFill = (fill: LeadFill) => {
     const read: Values = {
       ...EMPTY, leadName: fill.leadName ?? "", phone: fill.phone ?? "", projectName: fill.projectName ?? "",
       need: fill.need ?? "", budgetFrom: toLakhs(fill.budgetFrom), budgetTo: toLakhs(fill.budgetTo),
     };
     const next = { ...valuesRef.current };
+    const byAi: Partial<Values> = {};
     let filled = 0;
-    for (const field of Object.keys(read) as Field[]) if (read[field] && !next[field].trim()) { next[field] = read[field]; filled += 1; }
+    for (const field of Object.keys(read) as Field[]) {
+      if (next[field].trim() && next[field] !== filledByAi.current[field]) continue;
+      next[field] = read[field];
+      if (read[field]) { byAi[field] = read[field]; filled += 1; }
+    }
+    filledByAi.current = byAi;
     setValues(next);
     setErrors({});
     setFormError(null);
@@ -252,7 +263,7 @@ function MessageFill({ disabled, onFill }: { disabled: boolean; onFill: (fill: L
       const read = await response.json() as LeadFill;
       if (mine !== turn.current) return;
       const filled = onFill(read);
-      setResult(filled === 0 ? "Nothing new found in the message." : read.morePhones ? "Filled by AI. More than one phone number found, check it before saving." : "Filled by AI. Check it before saving.");
+      setResult(filled === 0 ? "Nothing found in the message to fill in." : read.morePhones ? "Filled by AI. More than one phone number found, check it before saving." : "Filled by AI. Check it before saving.");
     } catch (cause) {
       if (mine === turn.current) setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : FILL_ERROR);
     } finally {

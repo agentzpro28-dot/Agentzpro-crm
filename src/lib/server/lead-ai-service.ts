@@ -5,7 +5,7 @@ import type { LeadFill, NoteSummary } from "@/features/leads/ai-assist";
 import { BUDGET_MAX, BUYER_NEED_MAX_LENGTH } from "@/features/leads/lead-details";
 import { CALL_IN_TEXT_MAX_LENGTH, TASK_TITLE_PRESETS } from "@/features/leads/lead-options";
 import { assertAiAllowed } from "@/lib/server/ai-rate-limit";
-import { AMOUNT_UNITS, findPhones, maskContacts, numbersAreWritten, onlyIfWritten, toRupees, unmaskForReading } from "@/lib/server/ai-text";
+import { AMOUNT_UNITS, findPhones, maskContacts, normaliseDigits, numbersAreWritten, onlyIfWritten, toRupees, unmaskForReading } from "@/lib/server/ai-text";
 import { DAY_KINDS, WEEKDAYS, resolveWhen } from "@/lib/server/ai-when";
 import { AppError } from "@/lib/server/app-error";
 import { resolveTenantTimezone } from "@/lib/server/lead-query-service";
@@ -56,17 +56,18 @@ const SUMMARY_PROMPT = [
   "Send WhatsApp, Send Brochure or Send Price List when that must be sent; Follow Up for any other next step; none when there is no next step.",
   "A visit or call that already happened is not a next step.",
   "Then say when that next step is, only if the note says so. Never guess a day or a time, and do not work out dates yourself.",
-  "day_kind: in_minutes for \"in 2 hours\" (amount 120); in_days for today (amount 0), tomorrow (1), after 3 days (3), next week (7);",
-  "weekday for a named day (fill weekday); calendar_date for a date such as 5 January (fill day and month as numbers); none when no day is given.",
+  "day_kind: in_minutes for \"in 2 hours\" (amount 120); in_days for today (amount 0), tomorrow (1), after 3 days (3);",
+  "weekday for a named day (fill weekday); calendar_date for a date such as 5 January (fill day and month as numbers); none when no exact day is given, also for a vague period such as next week, weekend or month end.",
   "time: the clock time as 24-hour HH:MM, or an empty string when no clock time is given (\"evening\" is not a clock time).",
   "When am or pm is missing, use the one between 09:00 and 20:59.",
   "Fill unused numbers with 0 and unused weekday with none.",
 ].join(" ");
 
-export async function summariseNote(context: TenantRequestContext, leadId: string, note: string): Promise<NoteSummary> {
+export async function summariseNote(context: TenantRequestContext, leadId: string, typedNote: string): Promise<NoteSummary> {
+  const note = normaliseDigits(typedNote);
   // The lead is read for this tenant first: another company's lead is "not found" and nothing reaches the AI.
   const { data: lead, error } = await getSupabaseAdminClient().from("lead_data")
-    .select("lead_name")
+    .select("lead_name,lead_phone,lead_email")
     .eq("tenant_id", context.tenantId)
     .eq("id", leadId)
     .maybeSingle();
@@ -75,7 +76,7 @@ export async function summariseNote(context: TenantRequestContext, leadId: strin
   const timezone = await resolveTenantTimezone(context);
   await assertAiAllowed(context);
 
-  const read = await ask({ feature: "note_summary", system: SUMMARY_PROMPT, user: JSON.stringify({ note: maskContacts(note, lead.lead_name) }), schema: SUMMARY_FORMAT, reply: summaryReply });
+  const read = await ask({ feature: "note_summary", system: SUMMARY_PROMPT, user: JSON.stringify({ note: maskContacts(note, { name: lead.lead_name, phone: lead.lead_phone, email: lead.lead_email }) }), schema: SUMMARY_FORMAT, reply: summaryReply });
   const title = read.next_task === "none" ? null : read.next_task;
   const when = resolveWhen({
     dayKind: read.day_kind, amount: read.amount, weekday: read.weekday, day: read.day, month: read.month,
@@ -112,7 +113,8 @@ const FILL_PROMPT = [
   "Use an empty string, 0 and none for anything the message does not say.",
 ].join(" ");
 
-export async function readLeadMessage(context: TenantRequestContext, message: string): Promise<LeadFill> {
+export async function readLeadMessage(context: TenantRequestContext, pasted: string): Promise<LeadFill> {
+  const message = normaliseDigits(pasted);
   await assertAiAllowed(context);
   const phones = findPhones(message);
   const masked = maskContacts(message);

@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-31T09:00:00Z"), toFake: ["Date"] });
   vi.stubGlobal("fetch", fetchMock);
   vi.spyOn(console, "info").mockImplementation(() => {});
-  mocks.maybeSingle.mockResolvedValue({ data: { lead_name: "Karthik Raja" }, error: null });
+  mocks.maybeSingle.mockResolvedValue({ data: { lead_name: "Karthik Raja", lead_phone: "+914424345678", lead_email: "k@x.com" }, error: null });
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -38,8 +38,8 @@ describe("summariseNote", () => {
 
   it("never sends the lead's name, a phone number or an email", async () => {
     answer({ ...read, key_points: ["[NAME] wants a loan", " "] });
-    const summary = await summariseNote(context, "lead-1", "Karthik said call 98765 43210 or k@x.com at 11");
-    expect(JSON.stringify(sent().messages)).not.toMatch(/Karthik|98765|k@x/);
+    const summary = await summariseNote(context, "lead-1", "Karthik said call 98765.43210, office 44 2434 5678 or k@x.com at 11");
+    expect(JSON.stringify(sent().messages)).not.toMatch(/Karthik|98765|2434|k@x/);
     expect(summary.keyPoints).toEqual(["the buyer wants a loan"]);
   });
 
