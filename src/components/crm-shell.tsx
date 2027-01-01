@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CalendarCheck, ClipboardList, Kanban, Link2, MapPin, Sun } from "lucide-react";
+import { BarChart3, Building2, CalendarCheck, ClipboardList, Kanban, Link2, MapPin, Sun } from "lucide-react";
 import { useLayoutEffect } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { CompanySwitcher } from "@/components/company-switcher";
@@ -18,6 +18,7 @@ const navigation = [
   { href: "/pipeline", label: "Pipeline", icon: Kanban },
   { href: "/tasks", label: "Tasks", icon: CalendarCheck },
   { href: "/site-visits", label: "Site visits", icon: MapPin },
+  { href: "/projects", label: "Projects", icon: Building2 },
   { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
   { href: "/connection", label: "Integrations", icon: Link2 },
 ] as const;
